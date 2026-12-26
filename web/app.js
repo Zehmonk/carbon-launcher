@@ -422,32 +422,32 @@ function renderModsGrid() {
   }
   grid.innerHTML = list.map((m) => {
     const busy = state.busyMods.has(m.id);
-    const tagsHtml = (m.tags || []).slice(0, 3).map((t) => {
-      const inv = t === 'ИМБА' || t === 'ХИТ' || t === 'ТОП';
-      return `<span class="mini-tag ${inv ? 'mini-tag-inv' : ''}">${escapeHtml(t)}</span>`;
-    }).join('');
+    const primaryTag = m.installed
+      ? (m.enabled ? 'АКТИВЕН' : 'ПАУЗА')
+      : ((m.tags || [])[0] || (m.source_type === 'github_release' ? 'GITHUB' : 'МОД'));
     return `
-      <article class="mod-card glass-card interactive-glass">
-        <div class="mod-card-head">
-          <div class="mod-emblem">${iconHtml(m.icon)}</div>
-          <div class="mod-meta">
+      <article class="mod-card glass-card">
+        <div class="mod-cover-wrap">
+          <img src="covers/${escapeHtml(m.id)}.webp" alt="${escapeHtml(m.name)}" loading="lazy" class="mod-cover-img" />
+          <div class="mod-cover-overlay">
+            <span class="cover-tag ${m.installed && m.enabled ? 'cover-tag-active' : ''}">${escapeHtml(primaryTag)}</span>
+            <kbd class="hotkey-badge">${escapeHtml(m.hotkey || '—')}</kbd>
+          </div>
+        </div>
+        <div class="mod-body">
+          <div>
             <div class="mod-name">${escapeHtml(m.name)}</div>
             <div class="mod-author">${escapeHtml(m.author)} · ${escapeHtml(m.version)}</div>
           </div>
-          <kbd class="hotkey-badge">${escapeHtml(m.hotkey || '—')}</kbd>
-        </div>
-        <div class="mod-tags">
-          ${tagsHtml}
-          ${m.installed ? `<span class="mini-tag mini-tag-inv">${m.enabled ? 'АКТИВЕН' : 'ПАУЗА'}</span>` : ''}
-        </div>
-        <p class="mod-desc">${escapeHtml(m.short_desc)}</p>
-        <div class="mod-actions">
-          ${m.installed
-            ? `<span class="btn-installed-pill">${m.enabled ? '✓ Установлен' : 'На паузе'}</span>
-               ${m.managed ? `<button class="btn-danger-glass glass-btn-sm" data-uninstall="${m.id}" ${busy ? 'disabled' : ''}>Удалить</button>` : ''}`
-            : `<button class="btn-install sheen-btn ${busy ? 'loading' : ''}" data-install="${m.id}" ${busy ? 'disabled' : ''}>${busy ? 'Установка...' : 'Установить'}</button>`
-          }
-          <button class="glass-btn glass-btn-sm" data-details="${m.id}">Инфо</button>
+          <p class="mod-desc">${escapeHtml(m.short_desc)}</p>
+          <div class="mod-actions">
+            ${m.installed
+              ? `<span class="btn-installed-pill">${m.enabled ? '✓ Установлен' : 'На паузе'}</span>
+                 ${m.managed ? `<button class="btn-danger-glass glass-btn-sm" data-uninstall="${m.id}" ${busy ? 'disabled' : ''}>Удалить</button>` : ''}`
+              : `<button class="btn-install ${busy ? 'loading' : ''}" data-install="${m.id}" ${busy ? 'disabled' : ''}>${busy ? 'Установка...' : 'Установить'}</button>`
+            }
+            <button class="glass-btn glass-btn-sm" data-details="${m.id}">Инфо</button>
+          </div>
         </div>
       </article>
     `;
@@ -470,20 +470,29 @@ function buildPackCardHtml(pack) {
   const doneCount = pack.mod_ids.filter((id) => modsById[id]?.installed).length;
   const allDone = doneCount === pack.mod_ids.length;
   return `
-    <div class="pack-card glass-card interactive-glass">
-      <div class="pack-head">
-        <div>
-          <h3>${escapeHtml(pack.name)}</h3>
-          <small>${escapeHtml(pack.subtitle)}</small>
+    <div class="pack-card glass-card">
+      <div class="pack-cover-wrap">
+        <img src="covers/pack_${escapeHtml(pack.id)}.webp" alt="${escapeHtml(pack.name)}" loading="lazy" class="pack-cover-img" />
+        <div class="pack-cover-scrim"></div>
+        <div class="pack-cover-content">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="cover-tag">${escapeHtml(pack.badge)}</span>
+            <span class="cover-tag">${doneCount}/${pack.mod_ids.length}</span>
+          </div>
+          <div>
+            <h3>${escapeHtml(pack.name)}</h3>
+            <small>${escapeHtml(pack.subtitle)}</small>
+          </div>
         </div>
-        <span class="glass-pill pill-solid">${escapeHtml(pack.badge)}</span>
       </div>
-      <p class="pack-desc">${escapeHtml(pack.desc)}</p>
-      <div class="pack-chips">${chips}</div>
-      <div class="mod-actions">
-        <button class="btn-primary-glass sheen-btn full-w" data-install-pack="${pack.id}">
-          ${allDone ? '✓ Все моды установлены' : `Установить сборку (${doneCount}/${pack.mod_ids.length})`}
-        </button>
+      <div class="pack-body">
+        <p class="pack-desc">${escapeHtml(pack.desc)}</p>
+        <div class="pack-chips">${chips}</div>
+        <div class="mod-actions">
+          <button class="btn-primary-glass full-w" data-install-pack="${pack.id}">
+            ${allDone ? '✓ Все моды установлены' : `Установить сборку (${doneCount}/${pack.mod_ids.length})`}
+          </button>
+        </div>
       </div>
     </div>
   `;
@@ -616,6 +625,7 @@ function openModDrawer(modId) {
     : '';
 
   document.getElementById('drawer-body').innerHTML = `
+    ${m.source_type !== 'local_import' ? `<img src="covers/${escapeHtml(m.id)}.webp" alt="${escapeHtml(m.name)}" class="drawer-cover-img" />` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
       <kbd class="hotkey-badge">Клавиша: ${escapeHtml(m.hotkey || '—')}</kbd>
       <span class="glass-pill ${m.installed ? 'pill-solid' : 'pill-ghost'}">${m.installed ? (m.enabled ? 'Установлен' : 'На паузе') : 'Не установлен'}</span>

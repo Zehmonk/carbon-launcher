@@ -4,16 +4,16 @@
 
 # CARBON LAUNCHER
 
-**Pure Black & White лаунчер для GTA V Legacy**  
-**95 модов в один клик** · **8 готовых сборок** · Настройка `settings.xml` · Безопасный режим `Моды | Online`
+**Soft Cinematic Dark Glass лаунчер для GTA V Legacy**  
+**95 модов с уникальными обложками** · **8 сборок в 1 клик** · Настройка `settings.xml` · Безопасный режим `Моды | Online`
 
-[![Release v1.1.0](https://img.shields.io/badge/Release-v1.1.0-ffffff?style=for-the-badge&logo=github&logoColor=000000)](https://github.com/Zehmonk/carbon-launcher/releases/tag/v1.1.0)
-[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-000000?style=for-the-badge)](https://github.com/Zehmonk/carbon-launcher/releases/latest)
-[![Mods](https://img.shields.io/badge/Mods-95%20One--Click-111111?style=for-the-badge)](#каталог-95-модов)
+[![Release v1.2.0](https://img.shields.io/badge/Release-v1.2.0-e5eaf2?style=for-the-badge&logo=github&logoColor=10141c)](https://github.com/Zehmonk/carbon-launcher/releases/tag/v1.2.0)
+[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-151922?style=for-the-badge)](https://github.com/Zehmonk/carbon-launcher/releases/latest)
+[![Mods](https://img.shields.io/badge/Mods-95%20With%20Covers-1e2432?style=for-the-badge)](#каталог-95-модов)
 
 ---
 
-<img src="assets/preview.png" width="920" alt="Carbon Launcher — Pure Black & White UI" />
+<img src="assets/preview.png" width="920" alt="Carbon Launcher v1.2.0 — Soft Cinematic UI with 95 Mod Covers" />
 
 </div>
 
@@ -21,7 +21,7 @@
 
 ## Скачать
 
-Перейдите в раздел **[Releases → v1.1.0](https://github.com/Zehmonk/carbon-launcher/releases/tag/v1.1.0)**:
+Перейдите в раздел **[Releases → v1.2.0](https://github.com/Zehmonk/carbon-launcher/releases/tag/v1.2.0)**:
 
 | Файл | Описание |
 | :--- | :--- |

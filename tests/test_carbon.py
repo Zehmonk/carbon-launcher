@@ -321,6 +321,18 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
             self.assertTrue(res["ok"])
             self.assertTrue((self.mock_gta / "Disarm.asi").is_file())
 
+    def test_all_104_webp_covers_exist(self) -> None:
+        covers_dir = Path(__file__).resolve().parent.parent / "web" / "covers"
+        self.assertTrue((covers_dir / "hero.webp").is_file())
+        expected = ["hero.webp"] + [f"{m['id']}.webp" for m in MOD_CATALOG] + [f"pack_{p['id']}.webp" for p in MOD_PACKS]
+        self.assertEqual(len(expected), 104)
+        for name in expected:
+            p = covers_dir / name
+            self.assertTrue(p.is_file(), f"Missing cover: {name}")
+            header = p.read_bytes()[:12]
+            self.assertEqual(header[:4], b"RIFF", f"Invalid RIFF header: {name}")
+            self.assertEqual(header[8:12], b"WEBP", f"Invalid WEBP header: {name}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

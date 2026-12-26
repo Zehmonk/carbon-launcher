@@ -6,4 +6,5 @@ dist/
 data/
 *.spec
 *.log
+assets/art_masters/
 .DS_Store

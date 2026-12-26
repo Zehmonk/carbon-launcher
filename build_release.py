@@ -54,7 +54,7 @@ def build_portable_exe() -> Path:
         "--name", "CarbonLauncher",
         "--icon", str(ROOT / "assets" / "carbon.ico"),
         "--add-data", f"{ROOT / 'web'};web",
-        "--add-data", f"{ROOT / 'assets'};assets",
+        "--add-data", f"{ROOT / 'assets' / 'carbon.ico'};assets",
         "--hidden-import", "uvicorn.logging",
         "--hidden-import", "uvicorn.loops.auto",
         "--hidden-import", "uvicorn.protocols.http.auto",
