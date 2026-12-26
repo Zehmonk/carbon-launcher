@@ -170,51 +170,29 @@ function startHeroCanvas() {
     const rgb = isLight ? '9, 9, 11' : '255, 255, 255';
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle monochrome liquid mercury harmonic ribbons
+    // Delicate pure white hairline wave ribbons on pure #000000
     for (let k = 0; k < 3; k++) {
       ctx.beginPath();
-      const baseY = h * (0.58 + k * 0.09);
-      const amp = 14 + k * 8;
+      const baseY = h * (0.62 + k * 0.085);
+      const amp = 10 + k * 6;
       const speed = ts * (0.00055 + k * 0.00018);
       ctx.moveTo(0, baseY);
-      for (let x = 0; x <= w; x += 24) {
-        const y = baseY + Math.sin(x * 0.0065 + speed + k * 1.8) * amp + Math.cos(x * 0.003 - speed * 0.7) * (amp * 0.45);
+      for (let x = 0; x <= w; x += 22) {
+        const y = baseY + Math.sin(x * 0.0068 + speed + k * 1.9) * amp + Math.cos(x * 0.0032 - speed * 0.65) * (amp * 0.4);
         ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = `rgba(${rgb}, ${isLight ? 0.075 - k * 0.015 : 0.12 - k * 0.025})`;
-      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = `rgba(${rgb}, ${isLight ? 0.10 - k * 0.02 : 0.22 - k * 0.05})`;
+      ctx.lineWidth = 1.05;
       ctx.stroke();
     }
 
-    // Minimalist wireframe perspective grid
-    const horizonY = h * 0.66;
-    const vanishX = w * 0.80;
-    ctx.strokeStyle = `rgba(${rgb}, ${isLight ? 0.055 : 0.065})`;
-    ctx.lineWidth = 1;
-    for (let i = -7; i <= 7; i++) {
-      ctx.beginPath();
-      ctx.moveTo(vanishX + i * 26, horizonY);
-      ctx.lineTo(vanishX + i * 115, h + 12);
-      ctx.stroke();
-    }
-
-    // Soft silver orb behind horizon
-    const g = ctx.createRadialGradient(vanishX, horizonY - 24, 6, vanishX, horizonY - 24, 155);
-    g.addColorStop(0, `rgba(${rgb}, ${isLight ? 0.09 : 0.22})`);
-    g.addColorStop(0.5, `rgba(${rgb}, ${isLight ? 0.03 : 0.06})`);
-    g.addColorStop(1, `rgba(${rgb}, 0)`);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(vanishX, horizonY - 24, 155, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Floating silver motes
+    // Fine white starlight dots (zero fog)
     for (const p of particles) {
       p.x = (p.x + p.vx + 1) % 1;
       p.y = (p.y + p.vy + 1) % 1;
-      ctx.fillStyle = `rgba(${rgb}, ${isLight ? p.a * 0.36 : p.a})`;
+      ctx.fillStyle = `rgba(${rgb}, ${isLight ? p.a * 0.42 : p.a * 1.15})`;
       ctx.beginPath();
-      ctx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
+      ctx.arc(p.x * w, p.y * h, p.r * 0.72, 0, Math.PI * 2);
       ctx.fill();
     }
     requestAnimationFrame(frame);
