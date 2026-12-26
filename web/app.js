@@ -44,6 +44,8 @@ const ICONS = {
   upload: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
   save: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>`,
   history: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15 15"/></svg>`,
+  book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+  keyboard: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg>`,
   x: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
 };
 
@@ -441,7 +443,7 @@ function renderModsGrid() {
       : ((m.tags || [])[0] || (m.source_type === 'github_release' ? 'GITHUB' : 'МОД'));
     return `
       <article class="mod-card glass-card">
-        <div class="mod-cover-wrap">
+        <div class="mod-cover-wrap" data-details="${m.id}">
           <img src="covers/${escapeHtml(m.id)}.webp" alt="${escapeHtml(m.name)}" loading="lazy" class="mod-cover-img" />
           <div class="mod-cover-overlay">
             <span class="cover-tag ${m.installed && m.enabled ? 'cover-tag-active' : ''}">${escapeHtml(primaryTag)}</span>
@@ -450,7 +452,7 @@ function renderModsGrid() {
         </div>
         <div class="mod-body">
           <div>
-            <div class="mod-name">${escapeHtml(m.name)}</div>
+            <div class="mod-name" data-details="${m.id}">${escapeHtml(m.name)}</div>
             <div class="mod-author">${escapeHtml(m.author)} · ${escapeHtml(m.version)}</div>
           </div>
           <p class="mod-desc">${escapeHtml(m.short_desc)}</p>
@@ -460,7 +462,7 @@ function renderModsGrid() {
                  ${m.managed ? `<button class="btn-danger-glass glass-btn-sm" data-uninstall="${m.id}" ${busy ? 'disabled' : ''}>Удалить</button>` : ''}`
               : `<button class="btn-install ${busy ? 'loading' : ''}" data-install="${m.id}" ${busy ? 'disabled' : ''}>${busy ? 'Установка...' : 'Установить'}</button>`
             }
-            <button class="glass-btn glass-btn-sm" data-details="${m.id}">Инфо</button>
+            <button class="glass-btn glass-btn-sm btn-tutorial" data-details="${m.id}">${ICONS.book}<span>Туториал</span></button>
           </div>
         </div>
       </article>
@@ -619,7 +621,43 @@ async function openExternalUrl(url) {
   }
 }
 
-// ─── Mod Detail Drawer ──────────────────────────────────────────────────────
+// ─── Tutorial Renderer & Mod Detail Drawer ──────────────────────────────────
+
+function renderTutorialHtml(tut) {
+  if (!tut) return '';
+  const controls = Array.isArray(tut.controls) ? tut.controls : [];
+  const steps = Array.isArray(tut.steps) ? tut.steps : [];
+  const tip = tut.tip || '';
+
+  const controlsHtml = controls.length
+    ? `<div class="tut-keys">${controls.map((c) => `
+        <div class="tut-key-row">
+          <kbd class="tut-kbd">${escapeHtml(c.keys)}</kbd>
+          <span class="tut-action">${escapeHtml(c.action)}</span>
+        </div>`).join('')}</div>`
+    : '';
+
+  const stepsHtml = steps.length
+    ? `<ol class="tut-steps">${steps.map((s, i) => `
+        <li class="tut-step-item">
+          <span class="tut-step-num">${i + 1}</span>
+          <span>${escapeHtml(s)}</span>
+        </li>`).join('')}</ol>`
+    : '';
+
+  const tipHtml = tip
+    ? `<div class="tut-tip"><strong>Совет:</strong> ${escapeHtml(tip)}</div>`
+    : '';
+
+  return `
+    <div class="tut-box">
+      <div class="tut-head">${ICONS.keyboard}<span>Туториал по управлению</span></div>
+      ${controlsHtml}
+      ${stepsHtml ? `<div class="tut-subhead">Как включить и пользоваться</div>${stepsHtml}` : ''}
+      ${tipHtml}
+    </div>
+  `;
+}
 
 function openModDrawer(modId) {
   const m = (state.catalog.mods || []).find((x) => x.id === modId)
@@ -631,20 +669,22 @@ function openModDrawer(modId) {
   document.getElementById('drawer-name').textContent = m.name;
   document.getElementById('drawer-author').textContent = `${m.author} · версия ${m.installed_version || m.version}`;
 
+  const tutorialHtml = renderTutorialHtml(m.tutorial);
   const featuresHtml = (m.features || []).length
-    ? `<div class="drawer-section"><h4>Возможности и управление</h4><ul class="feature-list">${m.features.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul></div>`
+    ? `<div class="drawer-section"><h4>Возможности</h4><ul class="feature-list">${m.features.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul></div>`
     : '';
   const filesHtml = (m.files || []).length
     ? `<div class="drawer-section"><h4>Установленные файлы (${m.files.length})</h4><pre class="log-viewer">${escapeHtml(m.files.slice(0, 25).join('\n'))}${m.files.length > 25 ? `\n... ещё ${m.files.length - 25} файлов` : ''}</pre></div>`
     : '';
 
   document.getElementById('drawer-body').innerHTML = `
-    ${m.source_type !== 'local_import' ? `<img src="covers/${escapeHtml(m.id)}.webp" alt="${escapeHtml(m.name)}" class="drawer-cover-img" />` : ''}
+    ${m.source_type !== 'local_import' && m.source_type !== 'gta5mods' ? `<img src="covers/${escapeHtml(m.id)}.webp" alt="${escapeHtml(m.name)}" class="drawer-cover-img" />` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
       <kbd class="hotkey-badge">Клавиша: ${escapeHtml(m.hotkey || '—')}</kbd>
       <span class="glass-pill ${m.installed ? 'pill-solid' : 'pill-ghost'}">${m.installed ? (m.enabled ? 'Установлен' : 'На паузе') : 'Не установлен'}</span>
     </div>
-    <p style="font-size:13.5px;line-height:1.58;color:var(--text-dim);">${escapeHtml(m.short_desc)}</p>
+    <p style="font-size:13.8px;line-height:1.58;color:var(--text-dim);">${escapeHtml(m.short_desc)}</p>
+    ${tutorialHtml}
     ${featuresHtml}
     ${filesHtml}
   `;
@@ -866,12 +906,22 @@ function renderManager() {
         <small>${escapeHtml(m.installed_version || m.version)} · Клавиша: ${escapeHtml(m.hotkey || '—')} · ${m.file_count || 0} файл.</small>
       </div>
       <div class="installed-row-actions">
+        <button class="glass-btn glass-btn-sm btn-tutorial" data-mgr-tut="${m.id}" data-mgr-src="${escapeHtml(m.source_type || '')}" data-mgr-cat="${escapeHtml(m.category_g5m || '')}" data-mgr-slug="${escapeHtml(m.slug || '')}">${ICONS.book}<span>Туториал</span></button>
         <label title="Включить / выключить мод"><input type="checkbox" class="switch-input" data-mgr-toggle="${m.id}" ${m.enabled ? 'checked' : ''} /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
         <button class="btn-danger-glass glass-btn-sm" data-mgr-del="${m.id}">Удалить</button>
       </div>
     </div>
   `).join('');
 
+  wrap.querySelectorAll('[data-mgr-tut]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.mgrSrc === 'gta5mods' && btn.dataset.mgrSlug) {
+        openG5mDrawer(btn.dataset.mgrCat || 'vehicles', btn.dataset.mgrSlug);
+      } else {
+        openModDrawer(btn.dataset.mgrTut);
+      }
+    });
+  });
   wrap.querySelectorAll('[data-mgr-toggle]').forEach((inp) => inp.addEventListener('change', () => toggleSingleMod(inp.dataset.mgrToggle, inp.checked)));
   wrap.querySelectorAll('[data-mgr-del]').forEach((btn) => btn.addEventListener('click', () => uninstallSingleMod(btn.dataset.mgrDel)));
 }
@@ -919,7 +969,7 @@ function buildG5mCardHtml(item) {
   const encodedTitle = escapeHtml(item.title);
   return `
     <article class="mod-card glass-card">
-      <div class="mod-cover-wrap">
+      <div class="mod-cover-wrap" data-g5m-detail="${escapeHtml(item.slug)}" data-g5m-cat="${escapeHtml(item.category)}">
         <img src="${escapeHtml(item.image)}" alt="${encodedTitle}" loading="lazy" referrerpolicy="no-referrer" class="mod-cover-img" />
         <div class="mod-cover-overlay">
           <span class="cover-tag ${item.installed ? 'cover-tag-active' : ''}">${escapeHtml(badge)}</span>
@@ -928,7 +978,7 @@ function buildG5mCardHtml(item) {
       </div>
       <div class="mod-body">
         <div>
-          <div class="mod-name">${encodedTitle}</div>
+          <div class="mod-name" data-g5m-detail="${escapeHtml(item.slug)}" data-g5m-cat="${escapeHtml(item.category)}">${encodedTitle}</div>
           <div class="mod-author">${escapeHtml(item.author)} · ${escapeHtml((item.tags || []).slice(0, 2).join(' · ') || item.category)}</div>
         </div>
         <div class="g5m-stats">
@@ -941,7 +991,7 @@ function buildG5mCardHtml(item) {
             ? `<span class="btn-installed-pill">✓ Установлен</span>`
             : `<button class="btn-install ${busy ? 'loading' : ''}" data-g5m-install="${escapeHtml(item.slug)}" data-g5m-cat="${escapeHtml(item.category)}" data-g5m-title="${encodedTitle}" data-g5m-img="${escapeHtml(item.image)}" ${busy ? 'disabled' : ''}>${busy ? 'Скачивание...' : 'Установить'}</button>`
           }
-          <button class="glass-btn glass-btn-sm" data-g5m-detail="${escapeHtml(item.slug)}" data-g5m-cat="${escapeHtml(item.category)}">Инфо</button>
+          <button class="glass-btn glass-btn-sm btn-tutorial" data-g5m-detail="${escapeHtml(item.slug)}" data-g5m-cat="${escapeHtml(item.category)}">${ICONS.book}<span>Туториал</span></button>
         </div>
       </div>
     </article>
@@ -1065,12 +1115,20 @@ async function openG5mDrawer(category, slug) {
       : '';
 
     document.getElementById('drawer-body').innerHTML = `
-      ${mainImg ? `<img src="${escapeHtml(mainImg)}" referrerpolicy="no-referrer" class="drawer-cover-img" alt="${escapeHtml(d.title)}" />` : ''}
+      ${mainImg ? `<img src="${escapeHtml(mainImg)}" referrerpolicy="no-referrer" class="drawer-cover-img" id="g5m-drawer-main-img" alt="${escapeHtml(d.title)}" />` : ''}
       ${galleryHtml}
       <div style="display:flex;gap:6px;flex-wrap:wrap;">${tagsHtml}</div>
+      ${renderTutorialHtml(d.tutorial)}
       ${dlcNote}
-      <div class="drawer-section"><h4>Описание</h4><div class="drawer-desc-box">${escapeHtml(d.description || 'Описание доступно на странице мода.')}</div></div>
+      <div class="drawer-section"><h4>Описание от автора</h4><div class="drawer-desc-box">${escapeHtml(d.description || 'Описание доступно на странице мода.')}</div></div>
     `;
+
+    document.querySelectorAll('#drawer-body .drawer-gallery img').forEach((thumb) => {
+      thumb.addEventListener('click', () => {
+        const mainEl = document.getElementById('g5m-drawer-main-img');
+        if (mainEl) mainEl.src = thumb.src;
+      });
+    });
 
     document.getElementById('drawer-foot').innerHTML = d.installed
       ? `<button class="btn-danger-glass full-w" id="g5m-drawer-del">Удалить</button>

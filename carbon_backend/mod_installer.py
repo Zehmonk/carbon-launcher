@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 from .builtin_mods import BUILTIN_CS_MODS
 from .gta_detector import DATA_DIR, detect_gta_path, load_config, save_config
 from .mod_catalog import CATEGORIES, MOD_BY_ID, MOD_CATALOG, MOD_PACKS, PACK_BY_ID
+from .mod_tutorials import get_mod_tutorial
 from .settings_manager import add_commandline_flag, apply_preset, remove_commandline_flag
 
 MANIFEST_PATH = DATA_DIR / "installed_manifest.json"
@@ -319,6 +320,7 @@ def get_catalog_view(data_dir: Optional[Path] = None, gta_path: Optional[str] = 
             "installed_at": entry.get("installed_at", "") if entry else "",
             "file_count": len(entry.get("files", [])) if entry else 0,
             "files": entry.get("files", []) if entry else [],
+            "tutorial": get_mod_tutorial(mod),
         })
 
     # Include user-imported custom mods in a separate list
@@ -331,7 +333,6 @@ def get_catalog_view(data_dir: Optional[Path] = None, gta_path: Optional[str] = 
                 "author": "Локальный импорт",
                 "category": "core",
                 "version": entry.get("version", "custom"),
-                "source_type": "local_import",
                 "hotkey": "—",
                 "icon": "package",
                 "accent": "#94a3b8",
@@ -345,6 +346,14 @@ def get_catalog_view(data_dir: Optional[Path] = None, gta_path: Optional[str] = 
                 "installed_at": entry.get("installed_at", ""),
                 "file_count": len(entry.get("files", [])),
                 "files": entry.get("files", []),
+                "category_g5m": entry.get("category", ""),
+                "slug": entry.get("slug", ""),
+                "source_type": entry.get("source_type", "local_import"),
+                "tutorial": get_mod_tutorial({
+                    "id": m_id,
+                    "hotkey": "—",
+                    "features": [f"Установленные файлы: {len(entry.get('files', []))} шт."],
+                }),
             })
 
     return {

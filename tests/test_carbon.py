@@ -322,16 +322,58 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
             self.assertTrue((self.mock_gta / "Disarm.asi").is_file())
 
     def test_all_104_webp_covers_exist(self) -> None:
+        import hashlib
         covers_dir = Path(__file__).resolve().parent.parent / "web" / "covers"
         self.assertTrue((covers_dir / "hero.webp").is_file())
         expected = ["hero.webp"] + [f"{m['id']}.webp" for m in MOD_CATALOG] + [f"pack_{p['id']}.webp" for p in MOD_PACKS]
         self.assertEqual(len(expected), 104)
+        mod_hashes = set()
         for name in expected:
             p = covers_dir / name
             self.assertTrue(p.is_file(), f"Missing cover: {name}")
-            header = p.read_bytes()[:12]
+            raw = p.read_bytes()
+            header = raw[:12]
             self.assertEqual(header[:4], b"RIFF", f"Invalid RIFF header: {name}")
             self.assertEqual(header[8:12], b"WEBP", f"Invalid WEBP header: {name}")
+            if name != "hero.webp" and not name.startswith("pack_"):
+                mod_hashes.add(hashlib.sha256(raw).hexdigest())
+        self.assertEqual(len(mod_hashes), 95, f"Expected 95 UNIQUE mod cover hashes, got {len(mod_hashes)}")
+
+    def test_all_95_mods_have_control_tutorials(self) -> None:
+        from carbon_backend.mod_tutorials import MOD_TUTORIALS, build_gta5mods_tutorial
+
+        for mod in MOD_CATALOG:
+            mid = mod["id"]
+            self.assertIn(mid, MOD_TUTORIALS, f"Missing tutorial for {mid}")
+            tut = MOD_TUTORIALS[mid]
+            self.assertIsInstance(tut.get("controls"), list)
+            self.assertGreaterEqual(len(tut["controls"]), 1, f"No controls for {mid}")
+            for ctrl in tut["controls"]:
+                self.assertTrue(ctrl.get("keys"), f"Empty keys in tutorial for {mid}")
+                self.assertTrue(ctrl.get("action"), f"Empty action in tutorial for {mid}")
+            self.assertGreaterEqual(len(tut.get("steps", [])), 2, f"Too few steps for {mid}")
+            self.assertTrue(tut.get("tip"), f"Missing tip for {mid}")
+
+        cat = get_catalog_view(self.data_dir, str(self.mock_gta))
+        self.assertEqual(len(cat["mods"]), 95)
+        for m in cat["mods"]:
+            self.assertIn("tutorial", m)
+            self.assertGreaterEqual(len(m["tutorial"]["controls"]), 1)
+
+        # Dynamic GTA5-Mods.ru script tutorial hotkey parsing
+        stut = build_gta5mods_tutorial(
+            "scripts", "Cool Trainer", "Controls:\nPress F9 to open menu\nCtrl + K to spawn", ["Script"], []
+        )
+        all_keys = " ".join(c["keys"] for c in stut["controls"])
+        self.assertIn("F9", all_keys)
+        self.assertIn("Ctrl + K", all_keys)
+
+        # Dynamic GTA5-Mods.ru Add-On vehicle tutorial
+        vtut = build_gta5mods_tutorial(
+            "vehicles", "BMW M5 [Add-On]", "Spawn name: bmwm5f90", ["Add-On", "BMW"], ["bmwm5f90"]
+        )
+        self.assertTrue(any("bmwm5f90" in c["keys"] for c in vtut["controls"]))
+        self.assertTrue(any("dlclist.xml" in s for s in vtut["steps"]))
 
     def test_gta5mods_parser_and_smart_deployer(self) -> None:
         from carbon_backend.gta5mods_client import deploy_staged_mod, parse_listing_html

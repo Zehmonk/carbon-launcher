@@ -26,6 +26,7 @@ from .mod_installer import (
     load_manifest,
     save_manifest,
 )
+from .mod_tutorials import build_gta5mods_tutorial
 from .settings_manager import add_commandline_flag
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -261,13 +262,22 @@ def get_gta5mod_detail(category: str, slug: str, data_dir: Optional[Path] = None
     mod_id = f"g5m_{re.sub(r'[^a-z0-9]+', '_', clean_slug.lower()).strip('_')}"
     manifest = load_manifest(data_dir)
     entry = manifest.get(mod_id)
+    dlc_items = entry.get("dlc_items", []) if entry else []
+    tutorial = build_gta5mods_tutorial(
+        cat,
+        cached.get("title", clean_slug),
+        cached.get("description", ""),
+        cached.get("tags", []),
+        dlc_items,
+    )
     return {
         **cached,
         "id": mod_id,
         "installed": entry is not None,
         "enabled": bool(entry.get("enabled", True)) if entry else False,
         "files": entry.get("files", []) if entry else [],
-        "dlc_items": entry.get("dlc_items", []) if entry else [],
+        "dlc_items": dlc_items,
+        "tutorial": tutorial,
     }
 
 
