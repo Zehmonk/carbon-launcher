@@ -1,0 +1,744 @@
+"""One-click GTA V mod installer, manifest tracker, quarantine switcher, and local importer."""
+
+from __future__ import annotations
+
+import fnmatch
+import io
+import json
+import re
+import shutil
+import urllib.error
+import urllib.request
+import zipfile
+from datetime import datetime
+from pathlib import Path, PurePosixPath
+from typing import Any, Dict, List, Optional
+
+from .builtin_mods import BUILTIN_CS_MODS
+from .gta_detector import DATA_DIR, detect_gta_path, load_config, save_config
+from .mod_catalog import CATEGORIES, MOD_BY_ID, MOD_CATALOG, MOD_PACKS, PACK_BY_ID
+from .settings_manager import add_commandline_flag, apply_preset, remove_commandline_flag
+
+MANIFEST_PATH = DATA_DIR / "installed_manifest.json"
+CACHE_DIR = DATA_DIR / "cache"
+DISABLED_DIR = DATA_DIR / "disabled_mods"
+QUARANTINE_DIR = DATA_DIR / "quarantine_online"
+QUARANTINE_MANIFEST = DATA_DIR / "quarantine_manifest.json"
+
+CORE_ONLINE_RISKY_FILES = [
+    "ScriptHookV.dll",
+    "dinput8.dll",
+    "ScriptHookVDotNet.asi",
+    "ScriptHookVDotNet2.dll",
+    "ScriptHookVDotNet3.dll",
+    "ScriptHookVDotNet.ini",
+    "Menyoo.asi",
+    "ChaosMod.asi",
+    "NativeTrainer.asi",
+]
+
+
+def _manifest_file(override: Optional[Path] = None) -> Path:
+    return Path(override) if override else MANIFEST_PATH
+
+
+def _resolve_paths(
+    data_dir: Optional[Path] = None,
+) -> tuple[Path, Path, Path, Path, Path]:
+    root = Path(data_dir) if data_dir else DATA_DIR
+    return (
+        root / "installed_manifest.json",
+        root / "cache",
+        root / "disabled_mods",
+        root / "quarantine_online",
+        root / "quarantine_manifest.json",
+    )
+
+
+def load_manifest(data_dir: Optional[Path] = None) -> Dict[str, Any]:
+    manifest_file, *_ = _resolve_paths(data_dir)
+    if not manifest_file.is_file():
+        return {}
+    try:
+        data = json.loads(manifest_file.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_manifest(manifest: Dict[str, Any], data_dir: Optional[Path] = None) -> None:
+    manifest_file, *_ = _resolve_paths(data_dir)
+    manifest_file.parent.mkdir(parents=True, exist_ok=True)
+    manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _safe_rel_path(rel: str) -> str:
+    norm = rel.replace("\\", "/").lstrip("/")
+    p = PurePosixPath(norm)
+    if ".." in p.parts or p.is_absolute():
+        raise ValueError(f"Небезопасный путь внутри архива: {rel}")
+    return str(p)
+
+
+def _safe_join(base: Path, rel: str) -> Path:
+    clean_rel = _safe_rel_path(rel)
+    target = (base / clean_rel).resolve()
+    base_resolved = base.resolve()
+    if target != base_resolved and base_resolved not in target.parents:
+        raise ValueError(f"Попытка выхода за пределы папки GTA V: {rel}")
+    return target
+
+
+def _cleanup_empty_parents(path: Path, stop_at: Path) -> None:
+    stop_resolved = stop_at.resolve()
+    cur = path.parent.resolve()
+    while cur != stop_resolved and stop_resolved in cur.parents:
+        try:
+            if any(cur.iterdir()):
+                break
+            cur.rmdir()
+            cur = cur.parent
+        except OSError:
+            break
+
+
+def _fetch_json(url: str, timeout: int = 20) -> Any:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "CarbonLauncher/1.0 (GTA V Mod Manager)",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _download_file(url: str, dest: Path, timeout: int = 60) -> Path:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "CarbonLauncher/1.0 (GTA V Mod Manager)"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        dest.write_bytes(resp.read())
+    return dest
+
+
+def _resolve_github_asset(mod: Dict[str, Any]) -> tuple[str, str, str]:
+    repo = mod["github_repo"]
+    pattern = mod["asset_pattern"]
+    fallback = mod.get("fallback_url", "")
+    tag = mod.get("version", "latest")
+
+    try:
+        data = _fetch_json(f"https://api.github.com/repos/{repo}/releases/latest", timeout=18)
+        tag = data.get("tag_name") or tag
+        for asset in data.get("assets", []):
+            name = asset.get("name", "")
+            if fnmatch.fnmatch(name.lower(), pattern.lower()):
+                return asset["browser_download_url"], name, tag
+    except Exception:
+        pass
+
+    # Try releases list (useful for nightly/prerelease repos)
+    try:
+        releases = _fetch_json(f"https://api.github.com/repos/{repo}/releases", timeout=18)
+        if isinstance(releases, list):
+            for rel in releases[:5]:
+                rel_tag = rel.get("tag_name") or tag
+                for asset in rel.get("assets", []):
+                    name = asset.get("name", "")
+                    if fnmatch.fnmatch(name.lower(), pattern.lower()):
+                        return asset["browser_download_url"], name, rel_tag
+    except Exception:
+        pass
+
+    if fallback:
+        return fallback, Path(fallback).name, tag
+    raise RuntimeError(f"Не удалось получить свежий релиз {repo} с GitHub. Проверьте интернет.")
+
+
+def _extract_with_rules(zf: zipfile.ZipFile, rules: List[Dict[str, str]], gta_dir: Path) -> List[str]:
+    installed_files: List[str] = []
+    members = [m for m in zf.infolist() if not m.is_dir()]
+
+    for rule in rules:
+        if "match_file" in rule:
+            want = rule["match_file"].lower()
+            dest_rel = _safe_rel_path(rule["dest"])
+            for info in members:
+                if PurePosixPath(info.filename.replace("\\", "/")).name.lower() == want:
+                    dest_path = _safe_join(gta_dir, dest_rel)
+                    dest_path.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(info) as src, dest_path.open("wb") as out:
+                        shutil.copyfileobj(src, out)
+                    installed_files.append(dest_rel)
+                    break
+
+        elif "match_path_contains" in rule:
+            needle = rule["match_path_contains"].replace("\\", "/").lower()
+            dest_rel = _safe_rel_path(rule["dest"])
+            for info in members:
+                norm_name = info.filename.replace("\\", "/").lower()
+                if needle in norm_name:
+                    dest_path = _safe_join(gta_dir, dest_rel)
+                    dest_path.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(info) as src, dest_path.open("wb") as out:
+                        shutil.copyfileobj(src, out)
+                    installed_files.append(dest_rel)
+                    break
+
+        elif "match_dir" in rule:
+            folder_name = rule["match_dir"].strip("/").lower()
+            dest_root = _safe_rel_path(rule["dest"]).rstrip("/")
+            for info in members:
+                parts = PurePosixPath(info.filename.replace("\\", "/")).parts
+                lower_parts = [p.lower() for p in parts]
+                if folder_name in lower_parts:
+                    idx = lower_parts.index(folder_name)
+                    sub_parts = parts[idx + 1 :]
+                    if not sub_parts:
+                        continue
+                    rel_out = _safe_rel_path(f"{dest_root}/{'/'.join(sub_parts)}")
+                    dest_path = _safe_join(gta_dir, rel_out)
+                    dest_path.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(info) as src, dest_path.open("wb") as out:
+                        shutil.copyfileobj(src, out)
+                    installed_files.append(rel_out)
+
+    # Deduplicate while preserving order
+    return list(dict.fromkeys(installed_files))
+
+
+def get_catalog_view(data_dir: Optional[Path] = None, gta_path: Optional[str] = None) -> Dict[str, Any]:
+    manifest = load_manifest(data_dir)
+    resolved_gta = gta_path or detect_gta_path()
+    gta_dir = Path(resolved_gta) if resolved_gta else None
+
+    mods_out: List[Dict[str, Any]] = []
+    for mod in MOD_CATALOG:
+        m_id = mod["id"]
+        entry = manifest.get(m_id)
+        installed = entry is not None
+        enabled = bool(entry.get("enabled", True)) if entry else False
+        # Also detect externally placed core files
+        external_present = False
+        if not installed and gta_dir and gta_dir.is_dir():
+            if m_id == "ultimate_asi_loader" and (gta_dir / "dinput8.dll").is_file():
+                external_present = True
+            elif m_id == "shvdn3_nightly" and (gta_dir / "ScriptHookVDotNet.asi").is_file():
+                external_present = True
+            elif m_id == "menyoo_2" and (gta_dir / "Menyoo.asi").is_file():
+                external_present = True
+            elif m_id == "chaos_mod_v" and (gta_dir / "ChaosMod.asi").is_file():
+                external_present = True
+        mods_out.append({
+            **mod,
+            "installed": installed or external_present,
+            "managed": installed,
+            "enabled": enabled if installed else external_present,
+            "installed_version": entry.get("version", mod.get("version", "")) if entry else mod.get("version", ""),
+            "installed_at": entry.get("installed_at", "") if entry else "",
+            "file_count": len(entry.get("files", [])) if entry else 0,
+            "files": entry.get("files", []) if entry else [],
+        })
+
+    # Include user-imported custom mods in a separate list
+    custom_mods: List[Dict[str, Any]] = []
+    for m_id, entry in manifest.items():
+        if m_id not in MOD_BY_ID:
+            custom_mods.append({
+                "id": m_id,
+                "name": entry.get("name", m_id),
+                "author": "Локальный импорт",
+                "category": "core",
+                "version": entry.get("version", "custom"),
+                "source_type": "local_import",
+                "hotkey": "—",
+                "icon": "package",
+                "accent": "#94a3b8",
+                "tags": ["ИМПОРТ"],
+                "requires": [],
+                "short_desc": f"Импортированный мод ({len(entry.get('files', []))} файл.).",
+                "features": [],
+                "installed": True,
+                "managed": True,
+                "enabled": bool(entry.get("enabled", True)),
+                "installed_at": entry.get("installed_at", ""),
+                "file_count": len(entry.get("files", [])),
+                "files": entry.get("files", []),
+            })
+
+    return {
+        "categories": CATEGORIES,
+        "mods": mods_out,
+        "custom_mods": custom_mods,
+        "packs": MOD_PACKS,
+    }
+
+
+def install_mod(
+    mod_id: str,
+    gta_path: Optional[str] = None,
+    settings_path: Optional[Path] = None,
+    data_dir: Optional[Path] = None,
+    config_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    mod = MOD_BY_ID.get(mod_id)
+    if not mod:
+        raise KeyError(f"Мод '{mod_id}' не найден в каталоге.")
+
+    resolved_gta = gta_path or detect_gta_path(config_path)
+    if mod["source_type"] == "graphics_preset":
+        preset_id = mod["preset_id"]
+        bdir = (Path(data_dir) / "backups" / "settings") if data_dir else None
+        res = apply_preset(preset_id, gta_path=resolved_gta, settings_path=settings_path, backup_dir=bdir)
+        manifest = load_manifest(data_dir)
+        manifest[mod_id] = {
+            "id": mod_id,
+            "name": mod["name"],
+            "version": mod["version"],
+            "source_type": "graphics_preset",
+            "enabled": True,
+            "installed_at": datetime.now().strftime("%d.%m.%Y %H:%M"),
+            "files": [],
+        }
+        save_manifest(manifest, data_dir)
+        save_config({"last_preset": preset_id}, config_path)
+        return {"ok": True, "mod_id": mod_id, "name": mod["name"], "message": f"Пресет «{mod['name']}» применён!", "preset": res}
+
+    if not resolved_gta:
+        raise FileNotFoundError("Папка GTA V не найдена. Укажите её в настройках лаунчера.")
+    gta_dir = Path(resolved_gta)
+    if not gta_dir.is_dir():
+        raise FileNotFoundError(f"Папка не существует: {gta_dir}")
+
+    _, cache_dir, _, _, _ = _resolve_paths(data_dir)
+    installed_files: List[str] = []
+    version = mod.get("version", "1.0")
+
+    if mod["source_type"] == "builtin_cs":
+        payload = BUILTIN_CS_MODS[mod_id]
+        scripts_dir = gta_dir / "scripts"
+        scripts_dir.mkdir(parents=True, exist_ok=True)
+        rel_path = f"scripts/{payload['filename']}"
+        target = _safe_join(gta_dir, rel_path)
+        target.write_text(payload["source"], encoding="utf-8")
+        installed_files = [rel_path]
+
+    elif mod["source_type"] == "github_release":
+        url, asset_name, tag = _resolve_github_asset(mod)
+        version = tag
+        safe_asset = re.sub(r"[^a-zA-Z0-9._-]", "_", asset_name)
+        zip_path = cache_dir / f"{mod_id}_{re.sub(r'[^a-zA-Z0-9._-]', '_', tag)}_{safe_asset}"
+        if not zip_path.is_file() or zip_path.stat().st_size < 100:
+            _download_file(url, zip_path)
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            installed_files = _extract_with_rules(zf, mod["extract_rules"], gta_dir)
+        if not installed_files:
+            raise RuntimeError(f"Архив {asset_name} скачан, но нужные файлы не найдены внутри.")
+
+    cfg = load_config(config_path)
+    if cfg.get("auto_nobattleye", True) and mod["source_type"] in ("builtin_cs", "github_release"):
+        try:
+            add_commandline_flag("-nobattleye", str(gta_dir))
+        except OSError:
+            pass
+
+    manifest = load_manifest(data_dir)
+    manifest[mod_id] = {
+        "id": mod_id,
+        "name": mod["name"],
+        "version": version,
+        "source_type": mod["source_type"],
+        "enabled": True,
+        "installed_at": datetime.now().strftime("%d.%m.%Y %H:%M"),
+        "files": installed_files,
+    }
+    save_manifest(manifest, data_dir)
+
+    return {
+        "ok": True,
+        "mod_id": mod_id,
+        "name": mod["name"],
+        "version": version,
+        "files": installed_files,
+        "message": f"«{mod['name']}» установлен ({len(installed_files)} файл.)",
+    }
+
+
+def uninstall_mod(
+    mod_id: str,
+    gta_path: Optional[str] = None,
+    data_dir: Optional[Path] = None,
+    config_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    manifest = load_manifest(data_dir)
+    entry = manifest.get(mod_id)
+    if not entry:
+        raise KeyError(f"Мод '{mod_id}' не установлен через Carbon Launcher.")
+
+    resolved_gta = gta_path or detect_gta_path(config_path)
+    gta_dir = Path(resolved_gta) if resolved_gta else None
+    _, _, disabled_dir, _, _ = _resolve_paths(data_dir)
+
+    other_refs = set()
+    for other_id, other_entry in manifest.items():
+        if other_id != mod_id and isinstance(other_entry, dict):
+            for f in other_entry.get("files", []):
+                other_refs.add(f.replace("\\", "/").lower())
+
+    removed: List[str] = []
+    if gta_dir and gta_dir.is_dir():
+        for rel in entry.get("files", []):
+            norm = rel.replace("\\", "/").lower()
+            if norm in other_refs:
+                continue
+            target = _safe_join(gta_dir, rel)
+            if target.is_file():
+                target.unlink()
+                _cleanup_empty_parents(target, gta_dir)
+                removed.append(rel)
+
+    mod_disabled_dir = disabled_dir / re.sub(r"[^a-zA-Z0-9._-]", "_", mod_id)
+    if mod_disabled_dir.is_dir():
+        shutil.rmtree(mod_disabled_dir, ignore_errors=True)
+
+    name = entry.get("name", mod_id)
+    manifest.pop(mod_id, None)
+    save_manifest(manifest, data_dir)
+
+    return {
+        "ok": True,
+        "mod_id": mod_id,
+        "removed": removed,
+        "message": f"«{name}» удалён.",
+    }
+
+
+def toggle_mod(
+    mod_id: str,
+    enabled: bool,
+    gta_path: Optional[str] = None,
+    data_dir: Optional[Path] = None,
+    config_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    manifest = load_manifest(data_dir)
+    entry = manifest.get(mod_id)
+    if not entry:
+        raise KeyError(f"Мод '{mod_id}' не установлен.")
+    if entry.get("source_type") == "graphics_preset":
+        entry["enabled"] = bool(enabled)
+        save_manifest(manifest, data_dir)
+        return {"ok": True, "mod_id": mod_id, "enabled": bool(enabled), "message": "Статус пресета обновлён."}
+
+    resolved_gta = gta_path or detect_gta_path(config_path)
+    if not resolved_gta:
+        raise FileNotFoundError("Папка GTA V не найдена.")
+    gta_dir = Path(resolved_gta)
+    _, _, disabled_dir, _, _ = _resolve_paths(data_dir)
+    vault = disabled_dir / re.sub(r"[^a-zA-Z0-9._-]", "_", mod_id)
+
+    current_enabled = bool(entry.get("enabled", True))
+    if current_enabled == bool(enabled):
+        return {"ok": True, "mod_id": mod_id, "enabled": bool(enabled), "message": "Без изменений."}
+
+    if not enabled:
+        vault.mkdir(parents=True, exist_ok=True)
+        for rel in entry.get("files", []):
+            src = _safe_join(gta_dir, rel)
+            if src.is_file():
+                dst = _safe_join(vault, rel)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(src), str(dst))
+                _cleanup_empty_parents(src, gta_dir)
+    else:
+        for rel in entry.get("files", []):
+            src = _safe_join(vault, rel)
+            if src.is_file():
+                dst = _safe_join(gta_dir, rel)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(src), str(dst))
+        if vault.is_dir():
+            shutil.rmtree(vault, ignore_errors=True)
+
+    entry["enabled"] = bool(enabled)
+    save_manifest(manifest, data_dir)
+    state_label = "включён" if enabled else "отключён"
+    return {
+        "ok": True,
+        "mod_id": mod_id,
+        "enabled": bool(enabled),
+        "message": f"«{entry.get('name', mod_id)}» {state_label}.",
+    }
+
+
+def set_safe_online_mode(
+    safe_online: bool,
+    gta_path: Optional[str] = None,
+    data_dir: Optional[Path] = None,
+    config_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    resolved_gta = gta_path or detect_gta_path(config_path)
+    if not resolved_gta:
+        raise FileNotFoundError("Папка GTA V не найдена.")
+    gta_dir = Path(resolved_gta)
+    _, _, _, q_dir, q_manifest = _resolve_paths(data_dir)
+    manifest = load_manifest(data_dir)
+
+    if safe_online:
+        q_dir.mkdir(parents=True, exist_ok=True)
+        candidates: List[str] = []
+        for entry in manifest.values():
+            if isinstance(entry, dict) and entry.get("enabled", True):
+                candidates.extend(entry.get("files", []))
+        candidates.extend(CORE_ONLINE_RISKY_FILES)
+        candidates = list(dict.fromkeys(candidates))
+
+        moved: List[str] = []
+        for rel in candidates:
+            src = _safe_join(gta_dir, rel)
+            if src.is_file():
+                dst = _safe_join(q_dir, rel)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(src), str(dst))
+                _cleanup_empty_parents(src, gta_dir)
+                moved.append(rel)
+
+        existing_q = []
+        if q_manifest.is_file():
+            try:
+                existing_q = json.loads(q_manifest.read_text(encoding="utf-8"))
+            except Exception:
+                existing_q = []
+        combined = list(dict.fromkeys(list(existing_q) + moved))
+        q_manifest.parent.mkdir(parents=True, exist_ok=True)
+        q_manifest.write_text(json.dumps(combined, ensure_ascii=False, indent=2), encoding="utf-8")
+        remove_commandline_flag("-nobattleye", str(gta_dir))
+        save_config({"safe_online_mode": True}, config_path)
+        return {
+            "ok": True,
+            "safe_online_mode": True,
+            "moved_count": len(moved),
+            "message": f"Чистый режим для Online включён! Спрятано файлов: {len(moved)}.",
+        }
+
+    # Restore from quarantine
+    restored: List[str] = []
+    if q_manifest.is_file():
+        try:
+            q_files = json.loads(q_manifest.read_text(encoding="utf-8"))
+        except Exception:
+            q_files = []
+        for rel in q_files:
+            src = _safe_join(q_dir, rel)
+            if src.is_file():
+                dst = _safe_join(gta_dir, rel)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(src), str(dst))
+                restored.append(rel)
+        q_manifest.unlink(missing_ok=True)
+    if q_dir.is_dir():
+        shutil.rmtree(q_dir, ignore_errors=True)
+
+    cfg = load_config(config_path)
+    if cfg.get("auto_nobattleye", True):
+        add_commandline_flag("-nobattleye", str(gta_dir))
+    save_config({"safe_online_mode": False}, config_path)
+    return {
+        "ok": True,
+        "safe_online_mode": False,
+        "restored_count": len(restored),
+        "message": f"Режим модов восстановлен! Возвращено файлов: {len(restored)}.",
+    }
+
+
+def install_pack(
+    pack_id: str,
+    gta_path: Optional[str] = None,
+    settings_path: Optional[Path] = None,
+    data_dir: Optional[Path] = None,
+    config_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    pack = PACK_BY_ID.get(pack_id)
+    if not pack:
+        raise KeyError(f"Сборка '{pack_id}' не найдена.")
+
+    installed: List[str] = []
+    skipped: List[str] = []
+    errors: List[Dict[str, str]] = []
+    manifest = load_manifest(data_dir)
+
+    for m_id in pack["mod_ids"]:
+        if m_id in manifest:
+            skipped.append(m_id)
+            continue
+        try:
+            install_mod(
+                m_id,
+                gta_path=gta_path,
+                settings_path=settings_path,
+                data_dir=data_dir,
+                config_path=config_path,
+            )
+            installed.append(m_id)
+        except Exception as exc:
+            errors.append({"mod_id": m_id, "error": str(exc)})
+
+    return {
+        "ok": len(errors) == 0,
+        "pack_id": pack_id,
+        "pack_name": pack["name"],
+        "installed": installed,
+        "skipped": skipped,
+        "errors": errors,
+        "message": f"Сборка «{pack['name']}»: установлено {len(installed)}, уже было {len(skipped)}"
+        + (f", ошибок {len(errors)}" if errors else ""),
+    }
+
+
+def import_local_mod(
+    filename: str,
+    content_bytes: bytes,
+    gta_path: Optional[str] = None,
+    data_dir: Optional[Path] = None,
+    config_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    resolved_gta = gta_path or detect_gta_path(config_path)
+    if not resolved_gta:
+        raise FileNotFoundError("Папка GTA V не найдена.")
+    gta_dir = Path(resolved_gta)
+
+    clean_name = Path(filename).name
+    lower_name = clean_name.lower()
+    stem = Path(clean_name).stem
+    slug = re.sub(r"[^a-z0-9]+", "_", stem.lower()).strip("_") or "mod"
+    mod_id = f"custom_{slug}"
+
+    installed_files: List[str] = []
+    root_dll_names = {
+        "scripthookv.dll",
+        "dinput8.dll",
+        "scripthookvdotnet2.dll",
+        "scripthookvdotnet3.dll",
+        "dsound.dll",
+        "xinput1_4.dll",
+        "dxgi.dll",
+    }
+
+    if lower_name.endswith(".cs"):
+        rel = _safe_rel_path(f"scripts/{clean_name}")
+        target = _safe_join(gta_dir, rel)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content_bytes)
+        installed_files.append(rel)
+
+    elif lower_name.endswith(".asi"):
+        rel = _safe_rel_path(clean_name)
+        target = _safe_join(gta_dir, rel)
+        target.write_bytes(content_bytes)
+        installed_files.append(rel)
+
+    elif lower_name.endswith(".dll"):
+        if lower_name in root_dll_names:
+            rel = _safe_rel_path(clean_name)
+        else:
+            rel = _safe_rel_path(f"scripts/{clean_name}")
+        target = _safe_join(gta_dir, rel)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content_bytes)
+        installed_files.append(rel)
+
+    elif lower_name.endswith(".zip"):
+        with zipfile.ZipFile(io.BytesIO(content_bytes), "r") as zf:
+            members = [m for m in zf.infolist() if not m.is_dir()]
+            # Special smart detection for official ScriptHookV ZIP (contains bin/ScriptHookV.dll)
+            names_lower = [PurePosixPath(m.filename.replace("\\", "/")).name.lower() for m in members]
+            is_shv_bundle = "scripthookv.dll" in names_lower
+
+            for info in members:
+                norm = info.filename.replace("\\", "/")
+                pp = PurePosixPath(norm)
+                fname = pp.name
+                fl = fname.lower()
+
+                if is_shv_bundle and fl in ("scripthookv.dll", "dinput8.dll", "nativetrainer.asi"):
+                    # From ScriptHookV bundle, install ScriptHookV.dll & dinput8.dll to GTA root
+                    if fl == "nativetrainer.asi":
+                        continue
+                    rel = _safe_rel_path(fname)
+                elif fl.endswith(".asi"):
+                    rel = _safe_rel_path(fname)
+                elif fl.endswith(".cs"):
+                    rel = _safe_rel_path(f"scripts/{fname}")
+                elif fl in root_dll_names:
+                    rel = _safe_rel_path(fname)
+                elif fl.endswith(".dll"):
+                    rel = _safe_rel_path(f"scripts/{fname}")
+                elif "menyoostuff" in [p.lower() for p in pp.parts]:
+                    idx = [p.lower() for p in pp.parts].index("menyoostuff")
+                    rel = _safe_rel_path("menyooStuff/" + "/".join(pp.parts[idx + 1 :]))
+                elif "chaosmod" in [p.lower() for p in pp.parts]:
+                    idx = [p.lower() for p in pp.parts].index("chaosmod")
+                    rel = _safe_rel_path("chaosmod/" + "/".join(pp.parts[idx + 1 :]))
+                elif "scripts" in [p.lower() for p in pp.parts]:
+                    idx = [p.lower() for p in pp.parts].index("scripts")
+                    rel = _safe_rel_path("scripts/" + "/".join(pp.parts[idx + 1 :]))
+                else:
+                    continue
+
+                dest_path = _safe_join(gta_dir, rel)
+                dest_path.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(info) as src, dest_path.open("wb") as out:
+                    shutil.copyfileobj(src, out)
+                installed_files.append(rel)
+
+            installed_files = list(dict.fromkeys(installed_files))
+    else:
+        raise ValueError("Поддерживаются только файлы .zip, .asi, .cs и .dll.")
+
+    if not installed_files:
+        raise ValueError("В архиве не найдено подходящих файлов модов (.asi, .cs, .dll).")
+
+    cfg = load_config(config_path)
+    if cfg.get("auto_nobattleye", True):
+        try:
+            add_commandline_flag("-nobattleye", str(gta_dir))
+        except OSError:
+            pass
+
+    manifest = load_manifest(data_dir)
+    manifest[mod_id] = {
+        "id": mod_id,
+        "name": stem,
+        "version": "импорт",
+        "source_type": "local_import",
+        "enabled": True,
+        "installed_at": datetime.now().strftime("%d.%m.%Y %H:%M"),
+        "files": installed_files,
+    }
+    save_manifest(manifest, data_dir)
+
+    return {
+        "ok": True,
+        "mod_id": mod_id,
+        "name": stem,
+        "files": installed_files,
+        "message": f"Импортирован «{stem}» ({len(installed_files)} файл.)!",
+    }
+
+
+def read_shvdn_log(gta_path: Optional[str] = None, max_lines: int = 120) -> Dict[str, Any]:
+    resolved = gta_path or detect_gta_path()
+    if not resolved:
+        return {"exists": False, "path": "", "lines": []}
+    log_path = Path(resolved) / "ScriptHookVDotNet.log"
+    if not log_path.is_file():
+        return {"exists": False, "path": str(log_path), "lines": []}
+    try:
+        text = log_path.read_text(encoding="utf-8", errors="ignore")
+        lines = text.splitlines()[-max_lines:]
+        return {"exists": True, "path": str(log_path), "lines": lines}
+    except OSError:
+        return {"exists": False, "path": str(log_path), "lines": []}

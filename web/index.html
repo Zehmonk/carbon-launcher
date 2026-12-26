@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carbon Launcher — GTA V</title>
+  <link rel="icon" href="favicon.ico" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Optical Liquid Glass SVG definitions -->
+  <svg width="0" height="0" class="svg-defs" aria-hidden="true">
+    <defs>
+      <filter id="liquid-refraction" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.012 0.016" numOctaves="2" seed="9" result="noise" />
+        <feGaussianBlur in="noise" stdDeviation="2.4" result="smoothNoise" />
+        <feDisplacementMap in="SourceGraphic" in2="smoothNoise" scale="10" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Monochrome Carbon Fiber + Liquid Mercury Caustic Background -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="carbon-weave"></div>
+    <div class="mercury mercury-a"></div>
+    <div class="mercury mercury-b"></div>
+    <div class="mercury mercury-c"></div>
+    <div class="mercury-beam"></div>
+    <div class="vignette"></div>
+    <div class="noise-overlay"></div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Main App Shell -->
+  <div class="app-shell">
+    <!-- Floating Frosted Left Glass Rail -->
+    <aside class="sidebar glass-panel">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none">
+            <path d="M18 3L31 10.5V25.5L18 33L5 25.5V10.5L18 3Z" stroke="currentColor" stroke-width="1.9" stroke-opacity="0.9" fill="currentColor" fill-opacity="0.08" />
+            <path d="M23.2 13.7C21.9 12.1 20.1 11.2 18 11.2C14.1 11.2 11 14.2 11 18C11 21.8 14.1 24.8 18 24.8C20.2 24.8 22.1 23.8 23.4 22.1" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">CARBON</span>
+          <span class="brand-sub">EDITION // 01</span>
+        </div>
+      </div>
+
+      <div class="hairline-sep"></div>
+
+      <nav class="nav-list" role="navigation">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon" data-icon="home"></span>
+          <span>Главная</span>
+        </button>
+        <button class="nav-item" data-view="mods">
+          <span class="nav-icon" data-icon="sparkles"></span>
+          <span>Моды</span>
+          <span class="nav-badge" id="nav-mods-total">33</span>
+        </button>
+        <button class="nav-item" data-view="packs">
+          <span class="nav-icon" data-icon="layers"></span>
+          <span>Сборки</span>
+          <span class="nav-badge nav-badge-inv">4</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-icon" data-icon="sliders"></span>
+          <span>Настройки</span>
+        </button>
+        <button class="nav-item" data-view="manager">
+          <span class="nav-icon" data-icon="package"></span>
+          <span>Менеджер</span>
+          <span class="nav-badge" id="nav-installed-count">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="mini-status glass-chip" id="sidebar-gta-pill">
+          <span class="status-dot" id="sidebar-dot"></span>
+          <div class="mini-status-text">
+            <strong id="sidebar-gta-state">Поиск GTA V...</strong>
+            <small id="sidebar-gpu-name">—</small>
+          </div>
+        </div>
+        <button class="btn-primary-glass full-w" id="btn-sidebar-launch">
+          <span class="btn-icon" data-icon="play"></span>
+          <span>Запустить GTA V</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-area">
+      <!-- Floating Top Glass Status Bar -->
+      <header class="topbar glass-panel">
+        <div class="topbar-left">
+          <span class="index-code">01 /</span>
+          <h1 id="page-title" class="page-title">Главная</h1>
+          <span class="version-pill" id="topbar-version">Legacy · —</span>
+        </div>
+
+        <div class="topbar-right">
+          <div class="mode-switch glass-chip" title="В один клик переносит все моды в карантин для безопасного входа в GTA Online">
+            <button class="mode-seg active" id="mode-btn-mods" data-mode="mods">
+              <span class="mode-dot mode-dot-solid"></span>
+              Моды
+            </button>
+            <button class="mode-seg" id="mode-btn-online" data-mode="online">
+              <span class="mode-dot mode-dot-ring"></span>
+              Online
+            </button>
+          </div>
+
+          <button class="icon-btn glass-chip" id="btn-theme-toggle" title="Переключить полярность: Чёрное / Белое стекло">
+            <span data-icon="contrast"></span>
+          </button>
+          <button class="icon-btn glass-chip" id="btn-refresh-all" title="Обновить статус">
+            <span data-icon="refresh"></span>
+          </button>
+          <button class="icon-btn glass-chip" id="btn-open-gta-top" title="Открыть папку GTA V">
+            <span data-icon="folder"></span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable Viewport -->
+      <div class="views-wrap" id="views-wrap">
+        <!-- VIEW 1: DASHBOARD -->
+        <section id="view-dashboard" class="view active">
+          <div class="hero-card glass-panel interactive-glass">
+            <canvas id="hero-canvas" class="hero-canvas" aria-hidden="true"></canvas>
+            <div class="hero-content">
+              <div class="hero-eyebrow">
+                <span class="eyebrow-dot"></span>
+                <span>CARBON EDITION // GTA V LEGACY</span>
+              </div>
+              <h2 class="hero-title">Монолитное<br /><span class="chrome-text">жидкое стекло.</span></h2>
+              <p class="hero-subtitle" id="hero-subtitle">
+                Эталонный центр управления GTA V: тонкая калибровка графики, мгновенный карантин для Online и 33 имбовых мода в один клик.
+              </p>
+              <div class="hero-badges">
+                <span class="glass-pill pill-solid" id="hero-edition-badge">GTA V LEGACY</span>
+                <span class="glass-pill pill-ghost" id="hero-res-badge">1920×1080 · 144 Гц</span>
+                <span class="glass-pill pill-ghost" id="hero-mode-badge">Режим модов</span>
+              </div>
+              <div class="hero-actions">
+                <button class="btn-launch-hero sheen-btn" id="btn-hero-launch">
+                  <span class="btn-icon" data-icon="play"></span>
+                  <span>ИГРАТЬ В GTA V</span>
+                </button>
+                <button class="glass-btn" data-nav-jump="mods">
+                  <span class="btn-icon" data-icon="sparkles"></span>
+                  <span>Каталог модов (33)</span>
+                </button>
+                <button class="glass-btn" data-nav-jump="packs">
+                  <span class="btn-icon" data-icon="layers"></span>
+                  <span>Сборки</span>
+                </button>
+              </div>
+            </div>
+            <div class="hero-monogram" aria-hidden="true">C</div>
+          </div>
+
+          <!-- Core Health Strip -->
+          <div class="section-head">
+            <div class="section-title-group">
+              <span class="section-index">01</span>
+              <h3>Ядро модов</h3>
+            </div>
+            <button class="text-link" id="btn-install-starter-quick">Установить всё ядро (1 клик) →</button>
+          </div>
+          <div class="core-grid" id="core-health-grid"></div>
+
+          <!-- Quick Stats Row -->
+          <div class="stats-grid">
+            <div class="stat-card glass-card interactive-glass">
+              <div class="stat-icon" data-icon="package"></div>
+              <div class="stat-info">
+                <span class="stat-label">Установлено модов</span>
+                <strong class="stat-value" id="stat-installed">0</strong>
+              </div>
+            </div>
+            <div class="stat-card glass-card interactive-glass">
+              <div class="stat-icon" data-icon="zap"></div>
+              <div class="stat-info">
+                <span class="stat-label">Активно сейчас</span>
+                <strong class="stat-value" id="stat-active">0</strong>
+              </div>
+            </div>
+            <div class="stat-card glass-card interactive-glass">
+              <div class="stat-icon" data-icon="sliders"></div>
+              <div class="stat-info">
+                <span class="stat-label">Видеокарта</span>
+                <strong class="stat-value stat-value-sm" id="stat-gpu">—</strong>
+              </div>
+            </div>
+            <div class="stat-card glass-card interactive-glass">
+              <div class="stat-icon" data-icon="shield"></div>
+              <div class="stat-info">
+                <span class="stat-label">Безопасный Online</span>
+                <strong class="stat-value stat-value-sm" id="stat-online-state">Выкл (Моды)</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Curated Packs -->
+          <div class="section-head">
+            <div class="section-title-group">
+              <span class="section-index">02</span>
+              <h3>Кураторские сборки в 1 клик</h3>
+            </div>
+            <button class="text-link" data-nav-jump="packs">Все сборки →</button>
+          </div>
+          <div class="packs-grid-compact" id="dashboard-packs"></div>
+        </section>
+
+        <!-- VIEW 2: MOD HUB -->
+        <section id="view-mods" class="view">
+          <div class="mods-toolbar glass-panel">
+            <div class="search-box glass-chip">
+              <span class="search-icon" data-icon="search"></span>
+              <input id="mod-search" type="text" placeholder="Поиск: Флэш, Menyoo, Гравипушка, Нитро, Зомби, Ctrl+F..." autocomplete="off" />
+            </div>
+            <label class="toggle-inline">
+              <input type="checkbox" id="filter-installed-only" />
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              <span>Только установленные</span>
+            </label>
+          </div>
+
+          <div class="category-pills" id="category-pills"></div>
+
+          <div class="mods-grid" id="mods-grid"></div>
+        </section>
+
+        <!-- VIEW 3: PACKS -->
+        <section id="view-packs" class="view">
+          <div class="view-intro glass-panel">
+            <div>
+              <h2>Готовые сборки в один клик</h2>
+              <p>Совместимые наборы модов: Carbon ставит только недостающие компоненты и пропускает уже установленные.</p>
+            </div>
+            <span class="glass-pill pill-solid">АВТО -NOBATTLEYE</span>
+          </div>
+          <div class="packs-grid" id="packs-grid"></div>
+        </section>
+
+        <!-- VIEW 4: SETTINGS -->
+        <section id="view-settings" class="view">
+          <div class="section-head">
+            <div class="section-title-group">
+              <span class="section-index">01</span>
+              <h3>Пресеты графики</h3>
+            </div>
+            <button class="glass-btn glass-btn-sm" id="btn-open-backups">
+              <span class="btn-icon" data-icon="history"></span>
+              <span>Бэкапы settings.xml (<span id="backup-count">0</span>)</span>
+            </button>
+          </div>
+          <div class="presets-grid" id="presets-grid"></div>
+
+          <div class="settings-columns">
+            <div class="settings-card glass-panel">
+              <div class="card-head">
+                <span class="card-icon" data-icon="monitor"></span>
+                <div>
+                  <h3>Видео и дисплей</h3>
+                  <small>Записывается напрямую в settings.xml</small>
+                </div>
+              </div>
+              <div class="form-grid" id="video-fields"></div>
+            </div>
+
+            <div class="settings-card glass-panel">
+              <div class="card-head">
+                <span class="card-icon" data-icon="terminal"></span>
+                <div>
+                  <h3>Параметры запуска</h3>
+                  <small>commandline.txt в корне GTA V</small>
+                </div>
+              </div>
+              <div class="flags-list" id="commandline-flags-list"></div>
+            </div>
+          </div>
+
+          <div class="settings-card glass-panel">
+            <div class="card-head">
+              <span class="card-icon" data-icon="sparkles"></span>
+              <div>
+                <h3>Графика и детализация</h3>
+                <small>Полный контроль теней, сглаживания, дальности прорисовки и плотности города</small>
+              </div>
+            </div>
+            <div class="graphics-grid" id="graphics-fields"></div>
+            <div class="graphics-toggles" id="graphics-toggles"></div>
+          </div>
+
+          <div class="sticky-save-bar glass-panel">
+            <div class="save-meta">
+              <span class="status-dot dot-online"></span>
+              <span id="settings-file-hint">settings.xml готов к сохранению (с авто-бэкапом)</span>
+            </div>
+            <div class="save-actions">
+              <button class="glass-btn" id="btn-reload-settings">Сбросить</button>
+              <button class="btn-primary-glass sheen-btn" id="btn-save-settings">
+                <span class="btn-icon" data-icon="save"></span>
+                <span>Сохранить в settings.xml</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: MANAGER & IMPORT -->
+        <section id="view-manager" class="view">
+          <div class="dropzone glass-panel interactive-glass" id="mod-dropzone">
+            <input type="file" id="mod-file-input" accept=".zip,.asi,.cs,.dll" hidden />
+            <div class="dropzone-icon" data-icon="upload"></div>
+            <h3>Перетащи сюда мод для установки (.zip / .asi / .cs / .dll)</h3>
+            <p>
+              Умно распознаёт официальный архив <strong>ScriptHookV_*.zip</strong> (сам извлечёт <code>ScriptHookV.dll</code> и <code>dinput8.dll</code> в корень игры),
+              <code>.asi</code> трейнеры и <code>.cs</code> скрипты.
+            </p>
+            <div class="dropzone-actions">
+              <button class="btn-primary-glass sheen-btn" id="btn-browse-mod">Выбрать файл</button>
+              <button class="glass-btn" id="btn-open-shv-site">Скачать ScriptHookV (dev-c.com)</button>
+            </div>
+          </div>
+
+          <div class="manager-grid">
+            <div class="settings-card glass-panel">
+              <div class="card-head space-between">
+                <div class="head-left">
+                  <span class="card-icon" data-icon="package"></span>
+                  <div>
+                    <h3>Установленные моды</h3>
+                    <small>Мгновенное включение, пауза и чистое удаление</small>
+                  </div>
+                </div>
+                <span class="glass-pill pill-ghost" id="manager-count-pill">0 шт.</span>
+              </div>
+              <div class="installed-list" id="installed-list"></div>
+            </div>
+
+            <div class="manager-side">
+              <div class="settings-card glass-panel">
+                <div class="card-head">
+                  <span class="card-icon" data-icon="folder"></span>
+                  <div>
+                    <h3>Путь к GTA V и папки</h3>
+                    <small>Автоопределение Steam / Epic / Rockstar</small>
+                  </div>
+                </div>
+                <div class="path-row">
+                  <input id="gta-path-input" type="text" class="glass-input" placeholder="D:\SteamLibrary\steamapps\common\Grand Theft Auto V" />
+                  <button class="glass-btn glass-btn-sm" id="btn-save-gta-path">Применить</button>
+                </div>
+                <div class="quick-folders">
+                  <button class="glass-btn glass-btn-sm" data-folder="gta">Папка GTA V</button>
+                  <button class="glass-btn glass-btn-sm" data-folder="scripts">Папка scripts/</button>
+                  <button class="glass-btn glass-btn-sm" data-folder="settings">Папка settings.xml</button>
+                </div>
+              </div>
+
+              <div class="settings-card glass-panel">
+                <div class="card-head space-between">
+                  <div class="head-left">
+                    <span class="card-icon" data-icon="terminal"></span>
+                    <div>
+                      <h3>Лог ScriptHookVDotNet.log</h3>
+                      <small id="log-path-label">Для диагностики скриптов</small>
+                    </div>
+                  </div>
+                  <button class="glass-btn glass-btn-sm" id="btn-refresh-log">Обновить</button>
+                </div>
+                <pre class="log-viewer" id="shvdn-log-viewer">Нажмите «Обновить» или запустите игру с SHVDN3 для просмотра логов.</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Slide-over Mod Detail Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop"></div>
+  <aside id="mod-drawer" class="mod-drawer glass-panel" aria-hidden="true">
+    <div class="drawer-head">
+      <div class="drawer-title-wrap">
+        <div class="mod-emblem drawer-emblem" id="drawer-icon"></div>
+        <div>
+          <h3 id="drawer-name">Название мода</h3>
+          <small id="drawer-author">Автор</small>
+        </div>
+      </div>
+      <button class="icon-btn glass-chip" id="btn-close-drawer" aria-label="Закрыть">
+        <span data-icon="x"></span>
+      </button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+    <div class="drawer-foot" id="drawer-foot"></div>
+  </aside>
+
+  <!-- Backups Modal -->
+  <div id="backups-modal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-card glass-panel">
+      <div class="drawer-head">
+        <h3>Резервные копии settings.xml</h3>
+        <button class="icon-btn glass-chip" id="btn-close-backups" aria-label="Закрыть">
+          <span data-icon="x"></span>
+        </button>
+      </div>
+      <div id="backups-list" class="backups-list"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
