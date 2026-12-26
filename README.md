@@ -4,16 +4,16 @@
 
 # CARBON LAUNCHER
 
-**Монохромный Liquid Glass лаунчер для GTA V Legacy**  
-33+ имбовых мода в один клик · Настройка графики `settings.xml` · Безопасный режим `Моды | Online`
+**Pure Black & White лаунчер для GTA V Legacy**  
+**95 модов в один клик** · **8 готовых сборок** · Настройка `settings.xml` · Безопасный режим `Моды | Online`
 
-[![Release v1.0.0](https://img.shields.io/badge/Release-v1.0.0-ffffff?style=for-the-badge&logo=github&logoColor=000000)](https://github.com/Zehmonk/carbon-launcher/releases/tag/v1.0.0)
-[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-09090b?style=for-the-badge)](https://github.com/Zehmonk/carbon-launcher/releases/latest)
-[![Mods](https://img.shields.io/badge/Mods-33%2B%20One--Click-27272a?style=for-the-badge)](#каталог-модов)
+[![Release v1.1.0](https://img.shields.io/badge/Release-v1.1.0-ffffff?style=for-the-badge&logo=github&logoColor=000000)](https://github.com/Zehmonk/carbon-launcher/releases/tag/v1.1.0)
+[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-000000?style=for-the-badge)](https://github.com/Zehmonk/carbon-launcher/releases/latest)
+[![Mods](https://img.shields.io/badge/Mods-95%20One--Click-111111?style=for-the-badge)](#каталог-95-модов)
 
 ---
 
-<img src="assets/preview.png" width="920" alt="Carbon Launcher — Monochrome Liquid Glass UI" />
+<img src="assets/preview.png" width="920" alt="Carbon Launcher — Pure Black & White UI" />
 
 </div>
 
@@ -21,7 +21,7 @@
 
 ## Скачать
 
-Перейдите в раздел **[Releases → v1.0.0](https://github.com/Zehmonk/carbon-launcher/releases/tag/v1.0.0)**:
+Перейдите в раздел **[Releases → v1.1.0](https://github.com/Zehmonk/carbon-launcher/releases/tag/v1.1.0)**:
 
 | Файл | Описание |
 | :--- | :--- |
@@ -32,63 +32,39 @@
 
 ---
 
-## Возможности
+## Каталог: 95 модов в 1 клик
 
-- **Чёрно-белый Liquid Glass интерфейс** — переключатель полярности **Obsidian Black Glass ◐ Porcelain White Glass** прямо в верхней панели, живая анимация жидкого серебра, стеклянные блики за курсором и тактильные keycap-бейджи клавиш.
-- **33+ мода в один клик**:
-  - **6 проверенных релизов с GitHub:** `Ultimate ASI Loader`, `ScriptHookVDotNet 3 (nightly)`, `Menyoo 2.0 SP`, `Chaos Mod V`, `LemonUI`, `NativeUI`.
-  - **25 встроенных SHVDN3 C#-модов** (ставятся офлайн в `scripts/` мгновенно):
-    - *Суперсилы:* Флэш (`Ctrl+F`), Халк (`Ctrl+H`), Гравипушка HL2 (`Ctrl+G`), Полёт Железного Человека (`Ctrl+I`), Матрица Bullet Time (`CapsLock`), Телепорт/Блинк (`Ctrl+T`/`Ctrl+X`), Режим Бога Infinity (`F9`).
-    - *Имба-оружие:* Пушка Машинами (`Ctrl+V`), Чёрная Дыра (`Ctrl+B`), Молот Тора (`Ctrl+L`), Разрывные/Огненные патроны (`Ctrl+E`), Орбитальный Авиаудар (`Ctrl+O`).
-    - *Транспорт:* Гипер-Нитро (`Ctrl+N`), Летающие и Прыгающие Авто (`Ctrl+J`), Спавнер Гиперкаров (`F6`), Drift King Pro (`Ctrl+D`), RGB Неон и Хамелеон (`Ctrl+R`), Таран-Рампа (`Ctrl+M`).
-    - *Мир и Хаос:* Зомби-Апокалипсис (`Ctrl+Z`), Метеоритный Дождь (`Ctrl+K`), Элитный Отряд SWAT (`F7`), Луна и Невесомость (`Ctrl+U`), Безумный Трафик (`Ctrl+Y`), Денежный Дождь +$10M (`Ctrl+P`), Мастер Погоды и Времени (`F10`).
-  - **2 пресета графики** в каталоге (`Carbon Ultra RTX`, `Баланс 144 FPS`).
-- **4 готовые сборки в 1 клик**: *Базовый Стартер Модов*, *Супергеройский Имба-Пак*, *Тотальный Хаос и Угар*, *Уличный Король и Дрифт*.
-- **Редактор `settings.xml` и `commandline.txt`**:
-  - Автоопределение папки GTA V (Steam / Epic / Rockstar) и видеокарты.
-  - 4 пресета графики (`Carbon Ultra RTX`, `Баланс 144 FPS`, `Турбо FPS`, `Кино-Фотореализм`).
-  - Автоматический бэкап `settings.xml` перед каждым сохранением и откат в 1 клик.
-- **Безопасный переключатель `Моды | Online`**: одним кликом переносит все моды и `ScriptHookV.dll`/`dinput8.dll` в карантин и убирает `-nobattleye`, а при возврате восстанавливает всё обратно.
-- **Drag & Drop импорт модов**: перетащите `.zip` (включая официальный `ScriptHookV_*.zip` с `dev-c.com`), `.asi`, `.cs` или `.dll` — лаунчер сам разложит файлы по нужным папкам.
+### 26 проверенных GitHub-релизов
+- **Ядро и меню:** `Ultimate ASI Loader`, `ScriptHookVDotNet 3 (nightly)`, `Menyoo 2.0 SP`, `Essential Mod Menu`, `LemonUI`, `NativeUI`, `Controller Reload`.
+- **Реализм и авто (`ikt32` и др.):** `Manual Transmission` (МКПП и рули), `Add-On Vehicle Spawner`, `Real-Time Handling Editor`, `InversePower`, `DashHook`, `Glowing Brake Discs`, `Slam It`, `Remote Vehicle Control`, `Simple Fuel System`, `LeFix Speedometer`, `Dial Accuracy Fix`, `Disarm (как в GTA IV)`, `Vehicle Persistence`, `Euphorically (Ragdoll)`.
+- **Графика и экшн:** `AMD FidelityFX FSR 1.0 (+FPS)`, `Chaos Mod V (300+ эффектов)`, `Player Companion`, `Dumpster Diving`, `Bicycle City`.
+
+### 65 встроенных офлайн SHVDN3 C#-модов
+- **Реализм (15):** Круиз-контроль, Поворотники/Аварийка, Двигатель и Двери, Ограничитель скорости, Ремень безопасности, Ремонт и Мойка, Тактический урон 2.8x, No Ragdoll, Свободная Дрон-Камера (`F12`), Реальное время ПК, Скрыть HUD, Плотность трафика, Смена персонажа, Контроллер розыска, Кино-походка.
+- **Геймплей и RP (10):** Полицейский патруль, Уличный спринт (+$50K), Война банд, Выживание (волны армии), Охотник за головами (+$100K), Вертолёт Buzzard, Автопилот к метке, Прыжок с 1200 м, Магнитный буксир, Полный имба-арсенал.
+- **Суперсилы (12):** Флэш, Халк, Гравипушка HL2, Полёт Железного Человека, Паутина Человека-Паука, Магнето (вихрь из авто), Остановка времени (DIO), Сила Джедая, Удар Сайтамы, Реактивный ранец, Матрица Bullet Time, Телепорт/Блинк, Режим Бога.
+- **Имба-оружие (7):** Пушка Машинами, Чёрная Дыра, Лазерные глаза, Молот Тора, Разрывные/Огненные патроны, Орбитальный авиаудар, ЭМИ-импульс.
+- **Транспорт (11):** Гипер-Нитро, Летающие авто, Подводная машина, Липкие шины, Фулл-тюнинг в 1 клик, Студия покраски, Гидравлика лоурайдера, Спавнер гиперкаров, Drift King, RGB Неон, Таран-рампа.
+- **Мир и Хаос (8):** Торнадо, Зомби-апокалипсис, Метеоритный дождь, Армия клонов (×6), Отряд SWAT, Невесомость, Безумный трафик, Денежный дождь (+$10M), Мастер погоды.
+
+### 4 пресета графики + 8 сборок в 1 клик
+- *Базовый Стартер Модов* · *Супергеройский Имба-Пак* · *Максимальный Реализм Pro* · *Дрифт, Стенс и Гонки* · *Тотальный Хаос и Угар* · *Криминал, Экшн и RP* · *Империя Суперкаров* · *Студия Кино и Скриншотов*.
 
 ---
 
-## Быстрый старт с модами
+## Быстрый старт
 
 1. Скачайте **`CarbonLauncher-Setup.exe`** и установите лаунчер.
-2. Нажмите **«Установить всё ядро»** на главной (автоматически поставит `ASI Loader`, `SHVDN 3`, `Menyoo 2.0`, `LemonUI` и добавит `-nobattleye`).
-3. Скачайте официальный `ScriptHookV` с [dev-c.com](http://www.dev-c.com/gtav/scripthookv/) (кнопка есть прямо в лаунчере) и перетащите ZIP-архив в окно **«Менеджер»**.
-4. Выбирайте любые моды или сборки и нажимайте **«ИГРАТЬ В GTA V»**.
+2. Нажмите **«Установить всё ядро»** на главной (`ASI Loader`, `SHVDN 3`, `Menyoo 2.0`, `LemonUI`, `-nobattleye`).
+3. Скачайте официальный `ScriptHookV` с [dev-c.com](http://www.dev-c.com/gtav/scripthookv/) и перетащите ZIP в окно **«Менеджер»**.
+4. Устанавливайте любые из 95 модов или 8 сборок в 1 клик и жмите **«ИГРАТЬ В GTA V»**.
 
 ---
 
-## Сборка из исходников
+## Сборка и тесты
 
 ```bash
 python -m pip install -r requirements.txt
-python build_release.py
-```
-
-Готовые файлы появятся в `dist/`:
-- `dist/CarbonLauncher.exe`
-- `dist/CarbonLauncher-Setup.exe`
-
-Запуск тестов:
-```bash
 python -m unittest tests/test_carbon.py -v
-```
-
----
-
-## Структура проекта
-
-```text
-carbon-launcher/
-├── carbon_backend/         # FastAPI сервер, детектор GTA V, settings.xml, 25 C#-модов, инсталлятор
-├── web/                    # Monochrome Liquid Glass интерфейс (Obsidian / Porcelain)
-├── installer/              # Чёрно-белый GUI-установщик Windows (LZMA + ярлыки + Uninstall)
-├── assets/                 # Иконки (carbon.ico, carbon.png) и превью интерфейса
-├── tests/                  # Изолированные unit-тесты (не трогают реальную GTA V)
-├── launch.py               # Точка входа desktop-приложения
-└── build_release.py        # Скрипт автоматической сборки .exe и Setup.exe
+python build_release.py
 ```

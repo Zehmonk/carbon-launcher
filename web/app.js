@@ -60,6 +60,7 @@ const state = {
   settings: null,
   activeView: 'dashboard',
   activeCategory: 'all',
+  activeSource: 'all',
   searchQuery: '',
   installedOnly: false,
   drawerModId: null,
@@ -300,7 +301,15 @@ function renderStatus() {
   document.getElementById('stat-active').textContent = s.active_count ?? 0;
   document.getElementById('stat-gpu').textContent = (s.gpu_name || '—').replace('NVIDIA GeForce ', '');
   document.getElementById('nav-installed-count').textContent = s.installed_count ?? 0;
-  document.getElementById('nav-mods-total').textContent = state.catalog.mods.length || 33;
+  const totalMods = state.catalog.mods.length || 95;
+  const totalPacks = (state.catalog.packs || []).length || 8;
+  document.getElementById('nav-mods-total').textContent = totalMods;
+  const np = document.getElementById('nav-packs-total');
+  if (np) np.textContent = totalPacks;
+  const hm = document.getElementById('hero-mods-cta');
+  if (hm) hm.textContent = `Каталог модов (${totalMods})`;
+  const pl = document.getElementById('dashboard-packs-link');
+  if (pl) pl.textContent = `Все ${totalPacks} сборок →`;
 
   const pathInput = document.getElementById('gta-path-input');
   if (pathInput && document.activeElement !== pathInput) {
@@ -391,6 +400,7 @@ function getFilteredMods() {
   const q = state.searchQuery.trim().toLowerCase();
   return (state.catalog.mods || []).filter((m) => {
     if (state.activeCategory !== 'all' && m.category !== state.activeCategory) return false;
+    if (state.activeSource !== 'all' && m.source_type !== state.activeSource) return false;
     if (state.installedOnly && !m.installed) return false;
     if (!q) return true;
     return (
@@ -481,9 +491,8 @@ function buildPackCardHtml(pack) {
 
 function renderPacks() {
   const packs = state.catalog.packs || [];
-  const html = packs.map(buildPackCardHtml).join('');
-  document.getElementById('dashboard-packs').innerHTML = html;
-  document.getElementById('packs-grid').innerHTML = html;
+  document.getElementById('dashboard-packs').innerHTML = packs.slice(0, 4).map(buildPackCardHtml).join('');
+  document.getElementById('packs-grid').innerHTML = packs.map(buildPackCardHtml).join('');
   document.querySelectorAll('[data-install-pack]').forEach((btn) => {
     btn.addEventListener('click', () => installModPack(btn.dataset.installPack, btn));
   });
@@ -919,6 +928,13 @@ function wireEvents() {
   document.getElementById('mod-search').addEventListener('input', (e) => {
     state.searchQuery = e.target.value;
     renderModsGrid();
+  });
+  document.querySelectorAll('#source-filter [data-src]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.activeSource = btn.dataset.src;
+      document.querySelectorAll('#source-filter [data-src]').forEach((b) => b.classList.toggle('active', b === btn));
+      renderModsGrid();
+    });
   });
   document.getElementById('filter-installed-only').addEventListener('change', (e) => {
     state.installedOnly = e.target.checked;

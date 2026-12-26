@@ -88,28 +88,35 @@ SAMPLE_SETTINGS_XML = """<?xml version="1.0" encoding="utf-8" ?>
 
 class TestCatalogAndBuiltinMods(unittest.TestCase):
     def test_catalog_integrity(self) -> None:
-        self.assertGreaterEqual(len(MOD_CATALOG), 33)
+        self.assertEqual(len(MOD_CATALOG), 95, f"Expected 95 mods, got {len(MOD_CATALOG)}")
         ids = [m["id"] for m in MOD_CATALOG]
         self.assertEqual(len(ids), len(set(ids)), "Duplicate mod IDs found")
         valid_cats = {c["id"] for c in CATEGORIES if c["id"] != "all"}
+        gh_count = 0
+        cs_count = 0
         for mod in MOD_CATALOG:
             self.assertIn(mod["category"], valid_cats, f"Invalid category for {mod['id']}")
             self.assertTrue(mod["name"])
             self.assertTrue(mod["short_desc"])
             if mod["source_type"] == "builtin_cs":
+                cs_count += 1
                 self.assertIn(mod["id"], BUILTIN_CS_MODS)
+            if mod["source_type"] == "github_release":
+                gh_count += 1
             if mod["source_type"] == "graphics_preset":
                 self.assertIn(mod["preset_id"], GRAPHICS_PRESETS)
+        self.assertEqual(gh_count, 26)
+        self.assertEqual(cs_count, 65)
 
     def test_packs_reference_valid_mods(self) -> None:
-        self.assertEqual(len(MOD_PACKS), 4)
+        self.assertEqual(len(MOD_PACKS), 8)
         for pack in MOD_PACKS:
             self.assertTrue(pack["mod_ids"])
             for mid in pack["mod_ids"]:
                 self.assertIn(mid, MOD_BY_ID, f"Pack {pack['id']} references unknown mod {mid}")
 
-    def test_all_25_builtin_cs_scripts_valid(self) -> None:
-        self.assertEqual(len(BUILTIN_CS_MODS), 25)
+    def test_all_65_builtin_cs_scripts_valid(self) -> None:
+        self.assertEqual(len(BUILTIN_CS_MODS), 65)
         class_names = set()
         filenames = set()
         for mod_id, entry in BUILTIN_CS_MODS.items():
@@ -243,7 +250,7 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
         self.assertTrue((self.mock_gta / "dinput8.dll").is_file())
         self.assertIn("-nobattleye", read_commandline_flags(str(self.mock_gta)))
 
-        # Install pack superhero_imba (all built-in C# mods)
+        # Install pack superhero_imba (12 built-in C# mods)
         pack_res = install_pack(
             "superhero_imba",
             gta_path=str(self.mock_gta),
@@ -253,7 +260,7 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
         )
         self.assertTrue(pack_res["ok"])
         self.assertIn("flash_speedster", pack_res["skipped"])
-        self.assertEqual(len(pack_res["installed"]), 6)
+        self.assertEqual(len(pack_res["installed"]), 11)
 
         # Uninstall a mod cleanly
         u_res = uninstall_mod("flash_speedster", str(self.mock_gta), self.data_dir, self.config_path)
@@ -276,11 +283,43 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
         with patch("carbon_backend.app.get_catalog_view", return_value=get_catalog_view(self.data_dir, str(self.mock_gta))):
             r = client.get("/api/mods")
             self.assertEqual(r.status_code, 200)
-            self.assertGreaterEqual(len(r.json()["mods"]), 33)
+            self.assertEqual(len(r.json()["mods"]), 95)
 
         r = client.get("/")
         self.assertEqual(r.status_code, 200)
         self.assertIn("Carbon Launcher", r.text)
+
+    def test_direct_asi_and_auto_extract_zip(self) -> None:
+        from carbon_backend.mod_installer import _auto_extract_zip
+
+        # Test auto_extract on nested mock mod archive
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("Gears/Gears.asi", b"ASI")
+            zf.writestr("Gears/ManualTransmission/settings.ini", b"CFG")
+            zf.writestr("Gears/scripts/Helper.dll", b"DLL")
+            zf.writestr("Gears/README.txt", b"SKIP")
+            zf.writestr("Gears/debug.pdb", b"SKIP")
+        buf.seek(0)
+        with zipfile.ZipFile(buf, "r") as zf:
+            extracted = _auto_extract_zip(zf, self.mock_gta)
+        self.assertIn("Gears.asi", extracted)
+        self.assertIn("ManualTransmission/settings.ini", extracted)
+        self.assertIn("scripts/Helper.dll", extracted)
+        self.assertFalse((self.mock_gta / "README.txt").exists())
+        self.assertFalse((self.mock_gta / "debug.pdb").exists())
+
+        # Test direct .asi GitHub release install (mock download)
+        def fake_dl(url, dest, timeout=60):
+            Path(dest).parent.mkdir(parents=True, exist_ok=True)
+            Path(dest).write_bytes(b"FAKE_DISARM_ASI" * 20)
+            return Path(dest)
+
+        with patch("carbon_backend.mod_installer._resolve_github_asset", return_value=("https://example.com/Disarm.asi", "Disarm.asi", "v1.0.0")), \
+             patch("carbon_backend.mod_installer._download_file", side_effect=fake_dl):
+            res = install_mod("gta4_disarm", str(self.mock_gta), self.settings_xml, self.data_dir, self.config_path)
+            self.assertTrue(res["ok"])
+            self.assertTrue((self.mock_gta / "Disarm.asi").is_file())
 
 
 if __name__ == "__main__":

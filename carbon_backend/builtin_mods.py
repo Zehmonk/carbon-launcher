@@ -1727,3 +1727,8 @@ public class CarbonWeatherTimeMaster : Script
 """,
     },
 }
+
+from .builtin_mods_extra import EXTRA_CS_MODS
+
+BUILTIN_CS_MODS.update(EXTRA_CS_MODS)
+

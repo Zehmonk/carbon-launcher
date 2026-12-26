@@ -163,6 +163,9 @@ def _extract_with_rules(zf: zipfile.ZipFile, rules: List[Dict[str, str]], gta_di
     installed_files: List[str] = []
     members = [m for m in zf.infolist() if not m.is_dir()]
 
+    if rules == "auto" or not rules:
+        return _auto_extract_zip(zf, gta_dir)
+
     for rule in rules:
         if "match_file" in rule:
             want = rule["match_file"].lower()
@@ -208,6 +211,80 @@ def _extract_with_rules(zf: zipfile.ZipFile, rules: List[Dict[str, str]], gta_di
                     installed_files.append(rel_out)
 
     # Deduplicate while preserving order
+    return list(dict.fromkeys(installed_files))
+
+
+ROOT_DLL_NAMES = {
+    "scripthookv.dll",
+    "dinput8.dll",
+    "scripthookvdotnet2.dll",
+    "scripthookvdotnet3.dll",
+    "dsound.dll",
+    "xinput1_4.dll",
+    "dxgi.dll",
+    "d3d11.dll",
+    "d3d9.dll",
+    "d3dcompiler_47.dll",
+}
+
+SKIP_EXTENSIONS = {".pdb", ".md", ".txt", ".pdf", ".sln", ".csproj", ".cpp", ".h", ".c", ".gitignore"}
+KNOWN_DATA_DIRS = {
+    "menyoostuff", "chaosmod", "manualtransmission", "addonspawner", "handlingeditor",
+    "rthandlingeditor", "lefixspeedo", "simplefuel", "slamit", "vehiclecontrol",
+    "glowingbrakediscs", "inversepower", "dashhook", "playercompanion", "scripts",
+    "dumpsterdiving", "euphorically", "bicyclecity", "gtavehiclepersistence",
+}
+
+
+def _auto_extract_zip(zf: zipfile.ZipFile, gta_dir: Path) -> List[str]:
+    installed_files: List[str] = []
+    members = [m for m in zf.infolist() if not m.is_dir()]
+    for info in members:
+        norm = info.filename.replace("\\", "/")
+        pp = PurePosixPath(norm)
+        fname = pp.name
+        fl = fname.lower()
+        ext = pp.suffix.lower()
+        lower_parts = [p.lower() for p in pp.parts]
+
+        if fl.startswith(".") or fl in ("readme.txt", "license", "license.txt", "changelog.txt"):
+            continue
+        if ext in (".pdb", ".sln", ".csproj", ".cpp", ".h"):
+            continue
+
+        rel: Optional[str] = None
+        if fl.endswith(".asi"):
+            rel = _safe_rel_path(fname)
+        elif fl.endswith(".cs"):
+            rel = _safe_rel_path(f"scripts/{fname}")
+        elif fl in ROOT_DLL_NAMES:
+            rel = _safe_rel_path(fname)
+        elif "scripts" in lower_parts:
+            idx = lower_parts.index("scripts")
+            sub = pp.parts[idx + 1 :]
+            if sub:
+                rel = _safe_rel_path("scripts/" + "/".join(sub))
+        else:
+            for d in KNOWN_DATA_DIRS:
+                if d in lower_parts and d != "scripts":
+                    idx = lower_parts.index(d)
+                    sub = pp.parts[idx + 1 :]
+                    if sub:
+                        rel = _safe_rel_path(f"{pp.parts[idx]}/" + "/".join(sub))
+                    break
+            if rel is None and fl.endswith(".dll"):
+                rel = _safe_rel_path(f"scripts/{fname}")
+            elif rel is None and fl.endswith(".ini") and len(pp.parts) <= 2:
+                rel = _safe_rel_path(fname)
+
+        if not rel:
+            continue
+        dest_path = _safe_join(gta_dir, rel)
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        with zf.open(info) as src, dest_path.open("wb") as out:
+            shutil.copyfileobj(src, out)
+        installed_files.append(rel)
+
     return list(dict.fromkeys(installed_files))
 
 
@@ -331,11 +408,33 @@ def install_mod(
         url, asset_name, tag = _resolve_github_asset(mod)
         version = tag
         safe_asset = re.sub(r"[^a-zA-Z0-9._-]", "_", asset_name)
-        zip_path = cache_dir / f"{mod_id}_{re.sub(r'[^a-zA-Z0-9._-]', '_', tag)}_{safe_asset}"
-        if not zip_path.is_file() or zip_path.stat().st_size < 100:
-            _download_file(url, zip_path)
-        with zipfile.ZipFile(zip_path, "r") as zf:
-            installed_files = _extract_with_rules(zf, mod["extract_rules"], gta_dir)
+        dl_path = cache_dir / f"{mod_id}_{re.sub(r'[^a-zA-Z0-9._-]', '_', tag)}_{safe_asset}"
+        if not dl_path.is_file() or dl_path.stat().st_size < 100:
+            _download_file(url, dl_path)
+        lower_asset = asset_name.lower()
+        if lower_asset.endswith(".zip"):
+            with zipfile.ZipFile(dl_path, "r") as zf:
+                installed_files = _extract_with_rules(zf, mod.get("extract_rules", "auto"), gta_dir)
+        elif lower_asset.endswith(".asi"):
+            rel = _safe_rel_path(Path(asset_name).name)
+            dest = _safe_join(gta_dir, rel)
+            shutil.copy2(dl_path, dest)
+            installed_files = [rel]
+        elif lower_asset.endswith(".cs"):
+            rel = _safe_rel_path(f"scripts/{Path(asset_name).name}")
+            dest = _safe_join(gta_dir, rel)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(dl_path, dest)
+            installed_files = [rel]
+        elif lower_asset.endswith(".dll"):
+            folder = "" if lower_asset in ROOT_DLL_NAMES else "scripts/"
+            rel = _safe_rel_path(f"{folder}{Path(asset_name).name}")
+            dest = _safe_join(gta_dir, rel)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(dl_path, dest)
+            installed_files = [rel]
+        else:
+            raise RuntimeError(f"Неподдерживаемый формат файла релиза: {asset_name}")
         if not installed_files:
             raise RuntimeError(f"Архив {asset_name} скачан, но нужные файлы не найдены внутри.")
 

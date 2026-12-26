@@ -60,12 +60,12 @@
         <button class="nav-item" data-view="mods">
           <span class="nav-icon" data-icon="sparkles"></span>
           <span>Моды</span>
-          <span class="nav-badge" id="nav-mods-total">33</span>
+          <span class="nav-badge" id="nav-mods-total">95</span>
         </button>
         <button class="nav-item" data-view="packs">
           <span class="nav-icon" data-icon="layers"></span>
           <span>Сборки</span>
-          <span class="nav-badge nav-badge-inv">4</span>
+          <span class="nav-badge nav-badge-inv" id="nav-packs-total">8</span>
         </button>
         <button class="nav-item" data-view="settings">
           <span class="nav-icon" data-icon="sliders"></span>
@@ -140,7 +140,7 @@
               </div>
               <h2 class="hero-title">Carbon Launcher<br /><span class="chrome-text">GTA V · Моды в 1 клик</span></h2>
               <p class="hero-subtitle" id="hero-subtitle">
-                Чистый чёрный фон, белоснежный интерфейс, настройка графики, безопасный Online и 33 имбовых мода в один клик.
+                Чистый чёрный фон, белоснежный интерфейс, настройка графики, безопасный Online и 95 топовых модов в один клик.
               </p>
               <div class="hero-badges">
                 <span class="glass-pill pill-solid" id="hero-edition-badge">GTA V LEGACY</span>
@@ -154,7 +154,7 @@
                 </button>
                 <button class="glass-btn" data-nav-jump="mods">
                   <span class="btn-icon" data-icon="sparkles"></span>
-                  <span>Каталог модов (33)</span>
+                  <span id="hero-mods-cta">Каталог модов (95)</span>
                 </button>
                 <button class="glass-btn" data-nav-jump="packs">
                   <span class="btn-icon" data-icon="layers"></span>
@@ -213,7 +213,7 @@
               <span class="section-index">02</span>
               <h3>Кураторские сборки в 1 клик</h3>
             </div>
-            <button class="text-link" data-nav-jump="packs">Все сборки →</button>
+            <button class="text-link" data-nav-jump="packs" id="dashboard-packs-link">Все 8 сборок →</button>
           </div>
           <div class="packs-grid-compact" id="dashboard-packs"></div>
         </section>
@@ -223,12 +223,17 @@
           <div class="mods-toolbar glass-panel">
             <div class="search-box glass-chip">
               <span class="search-icon" data-icon="search"></span>
-              <input id="mod-search" type="text" placeholder="Поиск: Флэш, Menyoo, Гравипушка, Нитро, Зомби, Ctrl+F..." autocomplete="off" />
+              <input id="mod-search" type="text" placeholder="Поиск из 95 модов: Флэш, Menyoo, МКПП, FSR, Торнадо, Спайди..." autocomplete="off" />
+            </div>
+            <div class="mode-switch glass-chip" id="source-filter">
+              <button class="mode-seg active" data-src="all">Все</button>
+              <button class="mode-seg" data-src="github_release">GitHub</button>
+              <button class="mode-seg" data-src="builtin_cs">Встроенные</button>
             </div>
             <label class="toggle-inline">
               <input type="checkbox" id="filter-installed-only" />
               <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              <span>Только установленные</span>
+              <span>Установленные</span>
             </label>
           </div>
 
