@@ -19,6 +19,7 @@ BUILD_DEPS = [
     "uvicorn>=0.32.0",
     "pydantic>=2.0.0",
     "psutil>=6.0.0",
+    "beautifulsoup4>=4.12.0",
     "pyinstaller>=6.10.0",
 ]
 
@@ -36,6 +37,8 @@ def ensure_build_venv() -> None:
         print("[build] Installing minimal runtime + PyInstaller dependencies...")
         run([str(VENV_PYTHON), "-m", "pip", "install", "--upgrade", "pip"])
         run([str(VENV_PYTHON), "-m", "pip", "install", *BUILD_DEPS])
+    else:
+        run([str(VENV_PYTHON), "-m", "pip", "install", "-q", "beautifulsoup4>=4.12.0"])
 
 
 def build_icons() -> None:
@@ -60,6 +63,7 @@ def build_portable_exe() -> Path:
         "--hidden-import", "uvicorn.protocols.http.auto",
         "--hidden-import", "uvicorn.protocols.websockets.auto",
         "--hidden-import", "uvicorn.lifespan.on",
+        "--hidden-import", "bs4",
         "--distpath", str(DIST_DIR),
         "--workpath", str(BUILD_DIR / "app_work"),
         "--specpath", str(BUILD_DIR),

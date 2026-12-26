@@ -23,6 +23,11 @@ from .gta_detector import (
     open_folder,
     save_config,
 )
+from .gta5mods_client import (
+    browse_gta5mods,
+    get_gta5mod_detail,
+    install_gta5mod,
+)
 from .mod_installer import (
     get_catalog_view,
     import_local_mod,
@@ -88,6 +93,13 @@ class OpenUrlRequest(BaseModel):
     url: str
 
 
+class Gta5ModsInstallRequest(BaseModel):
+    category: str
+    slug: str
+    title: str = ""
+    image: str = ""
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title=__app_name__, version=__version__)
     app.add_middleware(
@@ -137,10 +149,50 @@ def create_app() -> FastAPI:
 
     @app.post("/api/open-url")
     def api_open_url(payload: OpenUrlRequest) -> Dict[str, Any]:
-        if payload.url not in ALLOWED_EXTERNAL_URLS:
+        u = payload.url.strip()
+        allowed_prefixes = (
+            "https://ru.gta5-mods.com/",
+            "https://www.gta5-mods.com/",
+        )
+        if u not in ALLOWED_EXTERNAL_URLS and not u.startswith(allowed_prefixes):
             raise HTTPException(status_code=400, detail="Ссылка не входит в белый список.")
-        webbrowser.open(payload.url)
-        return {"ok": True, "url": payload.url}
+        webbrowser.open(u)
+        return {"ok": True, "url": u}
+
+    @app.get("/api/gta5mods/browse")
+    def api_g5m_browse(
+        category: str = "vehicles",
+        sort: str = "most-downloaded",
+        query: str = "",
+        page: int = 1,
+    ) -> Dict[str, Any]:
+        try:
+            return browse_gta5mods(category=category, sort=sort, query=query, page=page)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Не удалось загрузить каталог GTA5-Mods.ru: {exc}")
+
+    @app.get("/api/gta5mods/detail")
+    def api_g5m_detail(category: str = "vehicles", slug: str = "") -> Dict[str, Any]:
+        if not slug:
+            raise HTTPException(status_code=400, detail="Не указан slug мода.")
+        try:
+            return get_gta5mod_detail(category=category, slug=slug)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Ошибка загрузки описания мода: {exc}")
+
+    @app.post("/api/gta5mods/install")
+    def api_g5m_install(payload: Gta5ModsInstallRequest) -> Dict[str, Any]:
+        try:
+            res = install_gta5mod(
+                category=payload.category,
+                slug=payload.slug,
+                title=payload.title,
+                image=payload.image,
+            )
+            res["status"] = get_system_status()
+            return res
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
 
     @app.get("/api/mods")
     def api_mods() -> Dict[str, Any]:

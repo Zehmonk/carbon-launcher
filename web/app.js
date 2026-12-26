@@ -4,6 +4,7 @@
 
 const ICONS = {
   home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>`,
+  globe: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
   sparkles: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg>`,
   layers: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
   sliders: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>`,
@@ -48,10 +49,11 @@ const ICONS = {
 
 const VIEW_META = {
   dashboard: { idx: '01 /', title: 'Главная' },
-  mods: { idx: '02 /', title: 'Магазин модов' },
-  packs: { idx: '03 /', title: 'Сборки в 1 клик' },
-  settings: { idx: '04 /', title: 'Настройки GTA V' },
-  manager: { idx: '05 /', title: 'Менеджер и Импорт' },
+  gta5mods: { idx: '02 /', title: 'GTA5-Mods.ru (80 000+ модов)' },
+  mods: { idx: '03 /', title: 'Встроенные моды (95)' },
+  packs: { idx: '04 /', title: 'Сборки в 1 клик' },
+  settings: { idx: '05 /', title: 'Настройки GTA V' },
+  manager: { idx: '06 /', title: 'Менеджер и Импорт' },
 };
 
 const state = {
@@ -65,6 +67,16 @@ const state = {
   installedOnly: false,
   drawerModId: null,
   busyMods: new Set(),
+  g5m: {
+    category: 'vehicles',
+    sort: 'most-downloaded',
+    query: '',
+    page: 1,
+    hasNext: true,
+    items: [],
+    categories: [],
+    loaded: false,
+  },
 };
 
 function iconHtml(name) {
@@ -218,6 +230,7 @@ function switchView(viewId) {
 
   if (viewId === 'settings' && !state.settings) loadSettings();
   if (viewId === 'manager') refreshShvdnLog();
+  if (viewId === 'gta5mods' && !state.g5m.loaded) loadGta5Mods(1);
 }
 
 // ─── Data Loading ───────────────────────────────────────────────────────────
@@ -239,6 +252,7 @@ async function loadAllData() {
     renderPacks();
     renderSettings();
     renderManager();
+    loadDashboardCars();
   } catch (err) {
     toast(`Ошибка загрузки: ${err.message}`, 'err');
   }
@@ -897,6 +911,184 @@ async function refreshShvdnLog() {
   }
 }
 
+// ─── Live GTA5-Mods.ru (80,000+ Mods & Cars) ───────────────────────────────
+
+function buildG5mCardHtml(item) {
+  const busy = state.busyMods.has(item.id);
+  const badge = item.installed ? 'УСТАНОВЛЕН' : ((item.tags || []).find((t) => /add-?on|replace|oiv|featured/i.test(t)) || (item.tags || [])[0] || item.category);
+  const encodedTitle = escapeHtml(item.title);
+  return `
+    <article class="mod-card glass-card">
+      <div class="mod-cover-wrap">
+        <img src="${escapeHtml(item.image)}" alt="${encodedTitle}" loading="lazy" referrerpolicy="no-referrer" class="mod-cover-img" />
+        <div class="mod-cover-overlay">
+          <span class="cover-tag ${item.installed ? 'cover-tag-active' : ''}">${escapeHtml(badge)}</span>
+          <span class="hotkey-badge">v${escapeHtml(item.version || '1.0')}</span>
+        </div>
+      </div>
+      <div class="mod-body">
+        <div>
+          <div class="mod-name">${encodedTitle}</div>
+          <div class="mod-author">${escapeHtml(item.author)} · ${escapeHtml((item.tags || []).slice(0, 2).join(' · ') || item.category)}</div>
+        </div>
+        <div class="g5m-stats">
+          ${item.rating ? `<span>★ ${escapeHtml(item.rating)}</span>` : ''}
+          ${item.downloads ? `<span>↓ ${escapeHtml(item.downloads)}</span>` : ''}
+          ${item.likes ? `<span>♥ ${escapeHtml(item.likes)}</span>` : ''}
+        </div>
+        <div class="mod-actions">
+          ${item.installed
+            ? `<span class="btn-installed-pill">✓ Установлен</span>`
+            : `<button class="btn-install ${busy ? 'loading' : ''}" data-g5m-install="${escapeHtml(item.slug)}" data-g5m-cat="${escapeHtml(item.category)}" data-g5m-title="${encodedTitle}" data-g5m-img="${escapeHtml(item.image)}" ${busy ? 'disabled' : ''}>${busy ? 'Скачивание...' : 'Установить'}</button>`
+          }
+          <button class="glass-btn glass-btn-sm" data-g5m-detail="${escapeHtml(item.slug)}" data-g5m-cat="${escapeHtml(item.category)}">Инфо</button>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function bindG5mCardEvents(container) {
+  container.querySelectorAll('[data-g5m-install]').forEach((btn) => {
+    btn.addEventListener('click', () => installG5mItem(btn.dataset.g5mCat, btn.dataset.g5mInstall, btn.dataset.g5mTitle, btn.dataset.g5mImg, btn));
+  });
+  container.querySelectorAll('[data-g5m-detail]').forEach((btn) => {
+    btn.addEventListener('click', () => openG5mDrawer(btn.dataset.g5mCat, btn.dataset.g5mDetail));
+  });
+}
+
+function renderG5mCategories() {
+  const wrap = document.getElementById('g5m-categories');
+  if (!wrap || !state.g5m.categories.length) return;
+  wrap.innerHTML = state.g5m.categories.map((c) => `
+    <button class="cat-pill ${!state.g5m.query && state.g5m.category === c.id ? 'active' : ''}" data-g5m-cat-btn="${c.id}">${escapeHtml(c.name)}</button>
+  `).join('');
+  wrap.querySelectorAll('[data-g5m-cat-btn]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.g5m.category = btn.dataset.g5mCatBtn;
+      state.g5m.query = '';
+      document.getElementById('g5m-search').value = '';
+      loadGta5Mods(1);
+    });
+  });
+}
+
+async function loadGta5Mods(page = 1) {
+  const grid = document.getElementById('g5m-grid');
+  grid.innerHTML = `<div class="glass-panel empty-state" style="grid-column:1/-1;">Загрузка модов с ru.gta5-mods.com...</div>`;
+  try {
+    const params = new URLSearchParams({
+      category: state.g5m.category,
+      sort: state.g5m.sort,
+      query: state.g5m.query,
+      page: String(page),
+    });
+    const res = await api(`/api/gta5mods/browse?${params.toString()}`);
+    state.g5m.items = res.items || [];
+    state.g5m.categories = res.categories || [];
+    state.g5m.page = res.page || page;
+    state.g5m.hasNext = !!res.has_next;
+    state.g5m.loaded = true;
+    renderG5mCategories();
+
+    if (!state.g5m.items.length) {
+      grid.innerHTML = `<div class="glass-panel empty-state" style="grid-column:1/-1;">Ничего не найдено на ru.gta5-mods.com по запросу «${escapeHtml(state.g5m.query)}».</div>`;
+    } else {
+      grid.innerHTML = state.g5m.items.map(buildG5mCardHtml).join('');
+      bindG5mCardEvents(grid);
+    }
+
+    document.getElementById('g5m-page-label').textContent = `Страница ${state.g5m.page}${state.g5m.query ? ` · «${state.g5m.query}»` : ''}`;
+    document.getElementById('btn-g5m-prev').disabled = state.g5m.page <= 1;
+    document.getElementById('btn-g5m-next').disabled = !state.g5m.hasNext;
+  } catch (err) {
+    grid.innerHTML = `<div class="glass-panel empty-state" style="grid-column:1/-1;">Ошибка загрузки GTA5-Mods.ru: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function loadDashboardCars() {
+  const wrap = document.getElementById('dashboard-g5m-cars');
+  if (!wrap) return;
+  try {
+    const res = await api('/api/gta5mods/browse?category=vehicles&sort=most-downloaded&page=1');
+    const top4 = (res.items || []).slice(0, 4);
+    if (!top4.length) return;
+    wrap.innerHTML = top4.map(buildG5mCardHtml).join('');
+    bindG5mCardEvents(wrap);
+  } catch {
+    wrap.innerHTML = `<div class="glass-panel empty-state" style="grid-column:1/-1;">Откройте вкладку «GTA5-Mods.ru» для загрузки 20 000+ машин и модов.</div>`;
+  }
+}
+
+async function installG5mItem(category, slug, title, image, btnEl) {
+  const idKey = `g5m_${slug.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`;
+  state.busyMods.add(idKey);
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Скачивание...'; btnEl.classList.add('loading'); }
+  toast(`Скачиваем «${title || slug}» с GTA5-Mods.ru...`, 'info');
+  try {
+    const res = await api('/api/gta5mods/install', {
+      method: 'POST',
+      body: JSON.stringify({ category, slug, title, image }),
+    });
+    toast(res.message || 'Мод установлен!', 'ok');
+    await refreshStatusAndMods();
+    if (state.g5m.loaded) loadGta5Mods(state.g5m.page);
+    loadDashboardCars();
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
+    state.busyMods.delete(idKey);
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Установить'; btnEl.classList.remove('loading'); }
+  }
+}
+
+async function openG5mDrawer(category, slug) {
+  document.getElementById('drawer-icon').innerHTML = iconHtml('globe');
+  document.getElementById('drawer-name').textContent = 'Загрузка...';
+  document.getElementById('drawer-author').textContent = 'ru.gta5-mods.com';
+  document.getElementById('drawer-body').innerHTML = `<div class="empty-state">Загружаем описание и скриншоты мода...</div>`;
+  document.getElementById('drawer-foot').innerHTML = '';
+  document.getElementById('mod-drawer').classList.add('open');
+  document.getElementById('drawer-backdrop').classList.add('open');
+
+  try {
+    const d = await api(`/api/gta5mods/detail?category=${encodeURIComponent(category)}&slug=${encodeURIComponent(slug)}`);
+    document.getElementById('drawer-name').textContent = d.title;
+    document.getElementById('drawer-author').textContent = `${d.author} · ru.gta5-mods.com`;
+    const mainImg = (d.gallery && d.gallery[0]) || '';
+    const galleryHtml = (d.gallery || []).length > 1
+      ? `<div class="drawer-gallery">${d.gallery.slice(0, 6).map((u) => `<img src="${escapeHtml(u)}" referrerpolicy="no-referrer" alt="" />`).join('')}</div>`
+      : '';
+    const tagsHtml = (d.tags || []).map((t) => `<span class="mini-tag">${escapeHtml(t)}</span>`).join('');
+    const dlcNote = (d.dlc_items && d.dlc_items.length)
+      ? `<div class="drawer-section"><h4>Add-On DLC строка для dlclist.xml</h4><pre class="log-viewer">&lt;Item&gt;dlcpacks:/${escapeHtml(d.dlc_items[0])}/&lt;/Item&gt;</pre></div>`
+      : '';
+
+    document.getElementById('drawer-body').innerHTML = `
+      ${mainImg ? `<img src="${escapeHtml(mainImg)}" referrerpolicy="no-referrer" class="drawer-cover-img" alt="${escapeHtml(d.title)}" />` : ''}
+      ${galleryHtml}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">${tagsHtml}</div>
+      ${dlcNote}
+      <div class="drawer-section"><h4>Описание</h4><div class="drawer-desc-box">${escapeHtml(d.description || 'Описание доступно на странице мода.')}</div></div>
+    `;
+
+    document.getElementById('drawer-foot').innerHTML = d.installed
+      ? `<button class="btn-danger-glass full-w" id="g5m-drawer-del">Удалить</button>
+         <button class="glass-btn" id="g5m-drawer-web">Открыть сайт</button>`
+      : `<button class="btn-primary-glass full-w" id="g5m-drawer-inst">Установить в 1 клик</button>
+         <button class="glass-btn" id="g5m-drawer-web">Сайт</button>`;
+
+    const wi = document.getElementById('g5m-drawer-web');
+    if (wi) wi.addEventListener('click', () => openExternalUrl(d.page_url));
+    const ii = document.getElementById('g5m-drawer-inst');
+    if (ii) ii.addEventListener('click', () => installG5mItem(d.category, d.slug, d.title, mainImg, ii));
+    const di = document.getElementById('g5m-drawer-del');
+    if (di) di.addEventListener('click', async () => { await uninstallSingleMod(d.id); closeModDrawer(); if (state.g5m.loaded) loadGta5Mods(state.g5m.page); });
+  } catch (err) {
+    document.getElementById('drawer-body').innerHTML = `<div class="empty-state">Ошибка: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
 // ─── Wire Events & Boot ─────────────────────────────────────────────────────
 
 function wireEvents() {
@@ -989,6 +1181,33 @@ function wireEvents() {
   });
 
   document.getElementById('btn-refresh-log').addEventListener('click', refreshShvdnLog);
+
+  // Live GTA5-Mods.ru events
+  const runG5mSearch = () => {
+    state.g5m.query = document.getElementById('g5m-search').value.trim();
+    loadGta5Mods(1);
+  };
+  document.getElementById('btn-g5m-search').addEventListener('click', runG5mSearch);
+  document.getElementById('g5m-search').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') runG5mSearch();
+  });
+  document.getElementById('g5m-sort').addEventListener('change', (e) => {
+    state.g5m.sort = e.target.value;
+    loadGta5Mods(1);
+  });
+  document.querySelectorAll('#g5m-quick-chips [data-q]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      document.getElementById('g5m-search').value = chip.dataset.q;
+      state.g5m.query = chip.dataset.q;
+      loadGta5Mods(1);
+    });
+  });
+  document.getElementById('btn-g5m-prev').addEventListener('click', () => {
+    if (state.g5m.page > 1) loadGta5Mods(state.g5m.page - 1);
+  });
+  document.getElementById('btn-g5m-next').addEventListener('click', () => {
+    if (state.g5m.hasNext) loadGta5Mods(state.g5m.page + 1);
+  });
 }
 
 document.addEventListener('DOMContentLoaded', () => {

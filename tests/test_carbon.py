@@ -333,6 +333,60 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
             self.assertEqual(header[:4], b"RIFF", f"Invalid RIFF header: {name}")
             self.assertEqual(header[8:12], b"WEBP", f"Invalid WEBP header: {name}")
 
+    def test_gta5mods_parser_and_smart_deployer(self) -> None:
+        from carbon_backend.gta5mods_client import deploy_staged_mod, parse_listing_html
+
+        sample_html = """
+        <div class="file-list-obj">
+          <a class="preview" href="/ru/vehicles/2017-nissan-gtr-nismo">
+            <img src="https://img.gta5-mods.com/q75-w500-h333-cfill/images/gtr/main.jpg" />
+            <ul class="categories"><li>Автомобили</li><li>Nissan</li><li>Add-On</li></ul>
+            <div class="stats">
+              <div><span title="4.85 star rating"><span class="fa fa-star"></span> 4.85</span></div>
+              <div><span title="1 500 000 загрузки"><span class="fa fa-download"></span> 1 500 000</span></div>
+            </div>
+          </a>
+          <div class="details">
+            <div class="top"><div class="name"><a href="/ru/vehicles/2017-nissan-gtr-nismo">2017 Nissan GTR [Add-On]</a></div><div class="version">1.2</div></div>
+            <div class="bottom"><a href="/ru/users/y97y">y97y</a></div>
+          </div>
+        </div>
+        """
+        parsed = parse_listing_html(sample_html)
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["slug"], "2017-nissan-gtr-nismo")
+        self.assertEqual(parsed[0]["category"], "vehicles")
+        self.assertEqual(parsed[0]["author"], "y97y")
+        self.assertEqual(parsed[0]["version"], "1.2")
+        self.assertIn("Add-On", parsed[0]["tags"])
+        self.assertIn("img.gta5-mods.com", parsed[0]["image"])
+
+        # Test Add-On dlc.rpf smart deploy
+        stage_addon = self.root / "stage_addon"
+        (stage_addon / "gtr17").mkdir(parents=True)
+        (stage_addon / "gtr17" / "dlc.rpf").write_bytes(b"DLC_RPF_MOCK")
+        files, dlcs, note = deploy_staged_mod(stage_addon, "2017-nissan-gtr-nismo", self.mock_gta)
+        self.assertIn("mods/update/x64/dlcpacks/gtr17/dlc.rpf", files)
+        self.assertIn("gtr17", dlcs)
+        self.assertTrue((self.mock_gta / "mods" / "update" / "x64" / "dlcpacks" / "gtr17" / "dlc.rpf").is_file())
+        self.assertIn("dlclist.xml", note)
+
+        # Test Replace fallback deploy
+        stage_rep = self.root / "stage_rep"
+        stage_rep.mkdir()
+        (stage_rep / "adder.ytf").write_bytes(b"YTF")
+        files2, dlcs2, _ = deploy_staged_mod(stage_rep, "cool-replace-car", self.mock_gta)
+        self.assertEqual(dlcs2, [])
+        self.assertTrue(any("_carbon_gta5mods/cool-replace-car/adder.ytf" in f for f in files2))
+
+        # Smoke test FastAPI endpoint with mock
+        app = create_app()
+        client = TestClient(app)
+        with patch("carbon_backend.app.browse_gta5mods", return_value={"items": parsed, "page": 1, "has_next": True}):
+            r = client.get("/api/gta5mods/browse?category=vehicles")
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(len(r.json()["items"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

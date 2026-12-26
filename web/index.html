@@ -57,9 +57,14 @@
           <span class="nav-icon" data-icon="home"></span>
           <span>Главная</span>
         </button>
+        <button class="nav-item" data-view="gta5mods">
+          <span class="nav-icon" data-icon="globe"></span>
+          <span>GTA5-Mods.ru</span>
+          <span class="nav-badge nav-badge-inv">80K+</span>
+        </button>
         <button class="nav-item" data-view="mods">
           <span class="nav-icon" data-icon="sparkles"></span>
-          <span>Моды</span>
+          <span>Встроенные</span>
           <span class="nav-badge" id="nav-mods-total">95</span>
         </button>
         <button class="nav-item" data-view="packs">
@@ -139,9 +144,9 @@
                 <span class="eyebrow-dot"></span>
                 <span>CARBON LAUNCHER // GTA V LEGACY</span>
               </div>
-              <h2 class="hero-title">Carbon Launcher<br /><span class="chrome-text">95 модов в один клик</span></h2>
+              <h2 class="hero-title">Carbon Launcher<br /><span class="chrome-text">80 000+ модов и машин</span></h2>
               <p class="hero-subtitle" id="hero-subtitle">
-                Мягкий кинематографичный интерфейс с обложками, настройка графики, безопасный Online и готовые сборки.
+                Живой каталог ru.gta5-mods.com (20 000+ авто, скрипты, оружие, карты) + 95 встроенных модов и настройка графики.
               </p>
               <div class="hero-badges">
                 <span class="glass-pill pill-solid" id="hero-edition-badge">GTA V LEGACY</span>
@@ -153,13 +158,13 @@
                   <span class="btn-icon" data-icon="play"></span>
                   <span>ИГРАТЬ В GTA V</span>
                 </button>
+                <button class="glass-btn" data-nav-jump="gta5mods">
+                  <span class="btn-icon" data-icon="car"></span>
+                  <span>Машины и моды (80K+)</span>
+                </button>
                 <button class="glass-btn" data-nav-jump="mods">
                   <span class="btn-icon" data-icon="sparkles"></span>
-                  <span id="hero-mods-cta">Каталог модов (95)</span>
-                </button>
-                <button class="glass-btn" data-nav-jump="packs">
-                  <span class="btn-icon" data-icon="layers"></span>
-                  <span>Сборки</span>
+                  <span id="hero-mods-cta">Встроенные (95)</span>
                 </button>
               </div>
             </div>
@@ -207,15 +212,70 @@
             </div>
           </div>
 
-          <!-- Quick Curated Packs -->
+          <!-- Live Featured Cars from ru.gta5-mods.com -->
           <div class="section-head">
             <div class="section-title-group">
               <span class="section-index">02</span>
+              <h3>Топ новых машин с GTA5-Mods.ru</h3>
+            </div>
+            <button class="text-link" data-nav-jump="gta5mods">Все 20 000+ машин и модов →</button>
+          </div>
+          <div class="mods-grid" id="dashboard-g5m-cars">
+            <div class="glass-panel empty-state" style="grid-column:1/-1;">Загрузка лучших машин с ru.gta5-mods.com...</div>
+          </div>
+
+          <!-- Quick Curated Packs -->
+          <div class="section-head">
+            <div class="section-title-group">
+              <span class="section-index">03</span>
               <h3>Кураторские сборки в 1 клик</h3>
             </div>
             <button class="text-link" data-nav-jump="packs" id="dashboard-packs-link">Все 8 сборок →</button>
           </div>
           <div class="packs-grid-compact" id="dashboard-packs"></div>
+        </section>
+
+        <!-- VIEW: LIVE GTA5-MODS.RU (80,000+ MODS & CARS) -->
+        <section id="view-gta5mods" class="view">
+          <div class="mods-toolbar glass-panel">
+            <div class="search-box glass-chip">
+              <span class="search-icon" data-icon="search"></span>
+              <input id="g5m-search" type="text" placeholder="Поиск по 80 000+ модам: BMW, Mercedes, Nissan GTR, ВАЗ, оружие, карты..." autocomplete="off" />
+            </div>
+            <button class="btn-primary-glass" id="btn-g5m-search">Найти</button>
+            <select id="g5m-sort" class="glass-select" style="width:auto;min-width:170px;">
+              <option value="most-downloaded">Топ загрузок</option>
+              <option value="most-liked">Популярные</option>
+              <option value="highest-rated">Лучший рейтинг</option>
+              <option value="latest">Новые</option>
+              <option value="featured">Рекомендованные</option>
+            </select>
+          </div>
+
+          <div class="quick-chips" id="g5m-quick-chips">
+            <span style="font-size:12px;color:var(--text-muted);font-weight:600;margin-right:4px;">Популярные авто:</span>
+            <button class="quick-chip" data-q="BMW">BMW</button>
+            <button class="quick-chip" data-q="Mercedes">Mercedes</button>
+            <button class="quick-chip" data-q="Nissan GTR">Nissan GTR</button>
+            <button class="quick-chip" data-q="Lamborghini">Lamborghini</button>
+            <button class="quick-chip" data-q="Porsche">Porsche</button>
+            <button class="quick-chip" data-q="Ferrari">Ferrari</button>
+            <button class="quick-chip" data-q="Audi">Audi</button>
+            <button class="quick-chip" data-q="Bugatti">Bugatti</button>
+            <button class="quick-chip" data-q="Toyota Supra">Supra</button>
+            <button class="quick-chip" data-q="Lada">ВАЗ / Lada</button>
+            <button class="quick-chip" data-q="Spider-Man">Spider-Man</button>
+          </div>
+
+          <div class="category-pills" id="g5m-categories"></div>
+
+          <div class="mods-grid" id="g5m-grid"></div>
+
+          <div class="pagination-bar glass-panel" id="g5m-pagination">
+            <button class="glass-btn" id="btn-g5m-prev">← Назад</button>
+            <span class="page-indicator" id="g5m-page-label">Страница 1</span>
+            <button class="glass-btn" id="btn-g5m-next">Вперёд →</button>
+          </div>
         </section>
 
         <!-- VIEW 2: MOD HUB -->

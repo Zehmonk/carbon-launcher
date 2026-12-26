@@ -4,16 +4,16 @@
 
 # CARBON LAUNCHER
 
-**Soft Cinematic Dark Glass лаунчер для GTA V Legacy**  
-**95 модов с уникальными обложками** · **8 сборок в 1 клик** · Настройка `settings.xml` · Безопасный режим `Моды | Online`
+**Лаунчер для GTA V Legacy с живым каталогом `ru.gta5-mods.com` (80 000+ модов и машин)**  
+**20 000+ реальных авто** · **95 встроенных и GitHub-модов** · **8 сборок в 1 клик** · Настройка `settings.xml` · Безопасный `Моды | Online`
 
-[![Release v1.2.0](https://img.shields.io/badge/Release-v1.2.0-e5eaf2?style=for-the-badge&logo=github&logoColor=10141c)](https://github.com/Zehmonk/carbon-launcher/releases/tag/v1.2.0)
+[![Release v2.0.0](https://img.shields.io/badge/Release-v2.0.0-e5eaf2?style=for-the-badge&logo=github&logoColor=10141c)](https://github.com/Zehmonk/carbon-launcher/releases/tag/v2.0.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-151922?style=for-the-badge)](https://github.com/Zehmonk/carbon-launcher/releases/latest)
-[![Mods](https://img.shields.io/badge/Mods-95%20With%20Covers-1e2432?style=for-the-badge)](#каталог-95-модов)
+[![GTA5-Mods](https://img.shields.io/badge/GTA5--Mods.ru-80%2C000%2B%20Live-1e2432?style=for-the-badge)](#каталог-ru-gta5-mods-com)
 
 ---
 
-<img src="assets/preview.png" width="920" alt="Carbon Launcher v1.2.0 — Soft Cinematic UI with 95 Mod Covers" />
+<img src="assets/preview.png" width="920" alt="Carbon Launcher v2.0.0 — Soft Cinematic UI" />
 
 </div>
 
@@ -21,34 +21,32 @@
 
 ## Скачать
 
-Перейдите в раздел **[Releases → v1.2.0](https://github.com/Zehmonk/carbon-launcher/releases/tag/v1.2.0)**:
+Перейдите в раздел **[Releases → v2.0.0](https://github.com/Zehmonk/carbon-launcher/releases/tag/v2.0.0)**:
 
 | Файл | Описание |
 | :--- | :--- |
 | **`CarbonLauncher-Setup.exe`** | Установщик для Windows (ярлык на Рабочем столе, меню «Пуск», деинсталлятор) |
-| **`CarbonLauncher.exe`** | Портативная standalone-версия — работает сразу без установки |
-
-> Python и Node.js **не требуются**.
+| **`CarbonLauncher.exe`** | Портативная standalone-версия — работает сразу без установки и без Python |
 
 ---
 
-## Каталог: 95 модов в 1 клик
+## Что нового в v2.0.0
 
-### 26 проверенных GitHub-релизов
-- **Ядро и меню:** `Ultimate ASI Loader`, `ScriptHookVDotNet 3 (nightly)`, `Menyoo 2.0 SP`, `Essential Mod Menu`, `LemonUI`, `NativeUI`, `Controller Reload`.
-- **Реализм и авто (`ikt32` и др.):** `Manual Transmission` (МКПП и рули), `Add-On Vehicle Spawner`, `Real-Time Handling Editor`, `InversePower`, `DashHook`, `Glowing Brake Discs`, `Slam It`, `Remote Vehicle Control`, `Simple Fuel System`, `LeFix Speedometer`, `Dial Accuracy Fix`, `Disarm (как в GTA IV)`, `Vehicle Persistence`, `Euphorically (Ragdoll)`.
-- **Графика и экшн:** `AMD FidelityFX FSR 1.0 (+FPS)`, `Chaos Mod V (300+ эффектов)`, `Player Companion`, `Dumpster Diving`, `Bicycle City`.
+### Живой каталог `ru.gta5-mods.com` (80 000+ модов!)
+- **20 000+ машин и транспорта** (BMW, Mercedes, Nissan GTR, Lamborghini, Porsche, Ferrari, Audi, Bugatti, Supra, ВАЗ/Lada, мотоциклы, вертолёты, самолёты).
+- Все категории: *Транспорт и авто*, *Скрипты*, *Оружие*, *Персонажи и скины*, *Карты и интерьеры*, *Покраски и винилы*, *Графика и разное*, *Инструменты*.
+- Реальные скриншоты, рейтинг `★`, загрузки, сортировка, пагинация, быстрый поиск по маркам и **установка в 1 клик**:
+  - Поддержка `.zip`, `.rar`, `.7z`, `.oiv`, `.asi`, `.cs`, `.dll` (встроенный `bsdtar`/libarchive Windows).
+  - Умная распаковка **Add-On авто (`dlc.rpf`)** прямо в `mods/update/x64/dlcpacks/<name>/dlc.rpf` с готовой строкой для `dlclist.xml`.
+  - Просмотр полной галереи скриншотов и описания прямо внутри лаунчера.
+- **Крупный, комфортный текст** на всех карточках модов (мягкий тёмный интерфейс `#0c0f15`, zero eye-strain).
 
-### 65 встроенных офлайн SHVDN3 C#-модов
-- **Реализм (15):** Круиз-контроль, Поворотники/Аварийка, Двигатель и Двери, Ограничитель скорости, Ремень безопасности, Ремонт и Мойка, Тактический урон 2.8x, No Ragdoll, Свободная Дрон-Камера (`F12`), Реальное время ПК, Скрыть HUD, Плотность трафика, Смена персонажа, Контроллер розыска, Кино-походка.
-- **Геймплей и RP (10):** Полицейский патруль, Уличный спринт (+$50K), Война банд, Выживание (волны армии), Охотник за головами (+$100K), Вертолёт Buzzard, Автопилот к метке, Прыжок с 1200 м, Магнитный буксир, Полный имба-арсенал.
-- **Суперсилы (12):** Флэш, Халк, Гравипушка HL2, Полёт Железного Человека, Паутина Человека-Паука, Магнето (вихрь из авто), Остановка времени (DIO), Сила Джедая, Удар Сайтамы, Реактивный ранец, Матрица Bullet Time, Телепорт/Блинк, Режим Бога.
-- **Имба-оружие (7):** Пушка Машинами, Чёрная Дыра, Лазерные глаза, Молот Тора, Разрывные/Огненные патроны, Орбитальный авиаудар, ЭМИ-импульс.
-- **Транспорт (11):** Гипер-Нитро, Летающие авто, Подводная машина, Липкие шины, Фулл-тюнинг в 1 клик, Студия покраски, Гидравлика лоурайдера, Спавнер гиперкаров, Drift King, RGB Неон, Таран-рампа.
-- **Мир и Хаос (8):** Торнадо, Зомби-апокалипсис, Метеоритный дождь, Армия клонов (×6), Отряд SWAT, Невесомость, Безумный трафик, Денежный дождь (+$10M), Мастер погоды.
-
-### 4 пресета графики + 8 сборок в 1 клик
-- *Базовый Стартер Модов* · *Супергеройский Имба-Пак* · *Максимальный Реализм Pro* · *Дрифт, Стенс и Гонки* · *Тотальный Хаос и Угар* · *Криминал, Экшн и RP* · *Империя Суперкаров* · *Студия Кино и Скриншотов*.
+### Плюс 95 встроенных и GitHub-модов с уникальными обложками
+- **26 проверенных GitHub-релизов** (`ASI Loader`, `SHVDN 3`, `Menyoo 2.0 SP`, `Chaos Mod V`, `Manual Transmission`, `Add-On Vehicle Spawner`, `AMD FSR 1.0`, `Slam It`, `Glowing Brake Discs`, `Simple Fuel`, `LeFix Speedometer`, `Disarm`, `Euphorically` и др.).
+- **65 встроенных офлайн SHVDN3 C#-модов** (Реализм, RP, Суперсилы, Имба-оружие, Транспорт, Мир и Хаос).
+- **4 пресета графики** + **8 готовых сборок в 1 клик**.
+- Полный редактор **`settings.xml`** с авто-бэкапами и **`commandline.txt`** (`-nobattleye`).
+- Переключатель **`Моды | Online`** с карантином файлов.
 
 ---
 
@@ -56,8 +54,8 @@
 
 1. Скачайте **`CarbonLauncher-Setup.exe`** и установите лаунчер.
 2. Нажмите **«Установить всё ядро»** на главной (`ASI Loader`, `SHVDN 3`, `Menyoo 2.0`, `LemonUI`, `-nobattleye`).
-3. Скачайте официальный `ScriptHookV` с [dev-c.com](http://www.dev-c.com/gtav/scripthookv/) и перетащите ZIP в окно **«Менеджер»**.
-4. Устанавливайте любые из 95 модов или 8 сборок в 1 клик и жмите **«ИГРАТЬ В GTA V»**.
+3. Скачайте официальный `ScriptHookV` с [dev-c.com](http://www.dev-c.com/gtav/scripthookv/) и перетащите ZIP в **«Менеджер»**.
+4. Открывайте вкладку **«GTA5-Mods.ru»** или **«Встроенные»**, ставьте любые машины и моды в 1 клик и нажимайте **«ИГРАТЬ В GTA V»**.
 
 ---
 
