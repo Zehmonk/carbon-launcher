@@ -7,13 +7,13 @@
 **Лаунчер для GTA V Legacy с живым каталогом `ru.gta5-mods.com` (80 000+ модов и машин)**  
 **Туториалы по управлению для каждого мода** · **95 уникальных реальных скриншотов** · **20 000+ реальных авто** · **8 сборок в 1 клик** · Настройка `settings.xml` · Безопасный `Моды | Online`
 
-[![Release v2.1.0](https://img.shields.io/badge/Release-v2.1.0-e5eaf2?style=for-the-badge&logo=github&logoColor=10141c)](https://github.com/Zehmonk/carbon-launcher/releases/tag/v2.1.0)
+[![Release v2.2.0](https://img.shields.io/badge/Release-v2.2.0-e5eaf2?style=for-the-badge&logo=github&logoColor=10141c)](https://github.com/Zehmonk/carbon-launcher/releases/tag/v2.2.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-151922?style=for-the-badge)](https://github.com/Zehmonk/carbon-launcher/releases/latest)
 [![GTA5-Mods](https://img.shields.io/badge/GTA5--Mods.ru-80%2C000%2B%20Live-1e2432?style=for-the-badge)](#каталог-ru-gta5-mods-com)
 
 ---
 
-<img src="assets/preview.png" width="920" alt="Carbon Launcher v2.1.0 — Real Per-Mod Screenshots & Tutorials" />
+<img src="assets/preview.png" width="920" alt="Carbon Launcher v2.2.0 — Universal RPF7 & OIV Installer" />
 
 </div>
 
@@ -21,7 +21,7 @@
 
 ## Скачать
 
-Перейдите в раздел **[Releases → v2.1.0](https://github.com/Zehmonk/carbon-launcher/releases/tag/v2.1.0)**:
+Перейдите в раздел **[Releases → v2.2.0](https://github.com/Zehmonk/carbon-launcher/releases/tag/v2.2.0)**:
 
 | Файл | Описание |
 | :--- | :--- |
@@ -29,6 +29,17 @@
 | **`CarbonLauncher.exe`** | Портативная standalone-версия — работает сразу без установки и без Python |
 
 ---
+
+## Что нового в v2.2.0
+
+### Универсальный установщик модов (RPF7 + `.oiv` + авто `dlclist.xml` + `RageOpenV`)
+- **Нативный движок `CarbonRpfTool.exe`** (Open RPF7 + `.oiv` парсер на базе `CodeWalker.Core.dll`, скачиваемой при первом запуске с официального GitHub):
+  - Автоматически копирует `update\update.rpf` → `mods\update\update.rpf` и **сам прописывает Add-On `dlc.rpf` в `dlclist.xml`**!
+  - Автоматически устанавливает **`.oiv` пакеты** (например, *Euphoria Ragdoll Overhaul*, *World of Variety*).
+  - Автоматически вшивает **`minimap.rpf`**, **`gameconfig.xml`**, **`visualsettings.dat`**, **`handling.meta`** прямо в нужные `mods\` RPF-архивы (цветная карта + радар теперь работают из коробки!).
+  - Фильтрует папки `BACKUP FILES`, `Old ver.`, `options`, `FiveM`, чтобы не ставить старые или резервные копии.
+- **Авто-зависимости и защита от вылетов:** добавлены `RageOpenV.asi` (открытая замена `OpenIV.asi` для загрузки папки `mods/`), `HeapAdjuster.asi` и `PackfileLimitAdjuster.asi` — всего **98 встроенных и GitHub-модов**.
+- **Кнопка «Починить все моды (1 клик)»** на главной и в «Менеджере»: доставляет недостающее ядро, регистрирует все `dlcpacks` в `dlclist.xml` и переустанавливает ранее распакованные `.oiv`/карты!
 
 ## Что нового в v2.1.0
 

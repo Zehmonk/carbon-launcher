@@ -18,7 +18,7 @@ except ImportError:  # pragma: no cover
     winreg = None  # type: ignore
 
 APP_NAME = "Carbon Launcher"
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 APP_EXE_NAME = "CarbonLauncher.exe"
 PUBLISHER = "Carbon Studio"
 UNINSTALL_REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\CarbonLauncher"

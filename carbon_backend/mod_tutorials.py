@@ -29,6 +29,32 @@ MOD_TUTORIALS: Dict[str, Dict[str, Any]] = {
         ],
         "Обязательная основа для Menyoo, Chaos Mod, SHVDN3 и всех ASI-плагинов. Перед заходом в GTA Online включай режим «Online» вверху лаунчера.",
     ),
+    "rage_openv": _tut(
+        [("Авто", "Включает загрузку папки mods/ при запуске GTA V (RageOpenV.asi)")],
+        [
+            "Нажми «Установить» — RageOpenV.asi скопируется в корень GTA V (вместе с dinput8.dll).",
+            "Запускай игру с флагом -nobattleye: все Add-On машины, цветная карта и .oiv моды из mods/ заработают автоматически!",
+            "Не нужно ставить OpenIV.asi отдельно — RageOpenV полностью его заменяет.",
+        ],
+        "Если раньше ставил OpenIV.asi, оставь только один из них. Перед GTA Online переключайся в режим «Online».",
+    ),
+    "heap_adjuster": _tut(
+        [("Авто", "Расширяет пул памяти игры автоматически при старте GTA V")],
+        [
+            "Нажми «Установить» — HeapAdjuster.asi и HeapAdjuster.ini попадут в корень GTA V.",
+            "Никаких клавиш нажимать не нужно — защита от вылетов работает в фоне.",
+            "При установке очень тяжёлых паков можно увеличить значение в HeapAdjuster.ini (например, до 1024 или 2048).",
+        ],
+        "Убирает ошибку ERR_MEM_EMBEDDEDALLOC_ALLOC при запуске с картами, графикой и Add-On авто.",
+    ),
+    "packfile_limit_adjuster": _tut(
+        [("Авто", "Увеличивает лимит подключаемых .rpf архивов при старте GTA V")],
+        [
+            "Нажми «Установить» — PackfileLimitAdjuster.asi и .ini скопируются в корень GTA V.",
+            "Теперь игра сможет загружать десятки Add-On машин, карт и модифицированных архивов без вылета на старте.",
+        ],
+        "Рекомендуется всегда держать включённым вместе с RageOpenV и HeapAdjuster.",
+    ),
     "shvdn3_nightly": _tut(
         [
             ("Insert", "Перезагрузить все C#-скрипты из папки scripts/ без перезапуска игры"),
@@ -1080,16 +1106,12 @@ def build_gta5mods_tutorial(
             if spawn_name:
                 controls.insert(0, (spawn_name, "Имя модели для спавна (Spawn Name)"))
             steps = [
-                "Нажми «Установить в 1 клик» — архив dlc.rpf скопируется в mods/update/x64/dlcpacks/.",
-                (
-                    f"Открой mods/update/update.rpf/common/data/dlclist.xml (через OpenIV) и добавь строку: <Item>dlcpacks:/{spawn_name}/</Item>."
-                    if spawn_name
-                    else "Пропиши папку нового dlcpacks в mods/update/update.rpf/common/data/dlclist.xml через OpenIV."
-                ),
+                "Нажми «Установить в 1 клик» — Carbon скопирует dlc.rpf в mods/update/x64/dlcpacks/ И сам пропишет его в dlclist.xml!",
+                "Ядро mods/ (ASI Loader, RageOpenV, HeapAdjuster, PackfileLimitAdjuster) установится автоматически, если его ещё нет.",
                 f"Зайди в сюжетку GTA V, нажми F8 (Menyoo) → Input Model и введи «{spawn_name or 'имя модели из описания'}».",
                 "Или нажми F5 (Add-On Vehicle Spawner), чтобы выбрать машину из списка по марке.",
             ]
-            tip = "Чтобы Add-On машины не вылетали, поставь в OpenIV базовые ASI-плагины и свежий Gameconfig."
+            tip = "OpenIV больше не нужен! Для удаления в 1 клик используй «Менеджер» — строка в dlclist.xml тоже удалится сама."
             return _tut(controls, steps, tip)
 
         if is_replace:
@@ -1170,9 +1192,9 @@ def build_gta5mods_tutorial(
     return _tut(
         parsed_controls or [("F8", "Меню Menyoo (проверка и настройка в игре)")],
         [
-            "Нажми «Установить» — Carbon скачает и аккуратно разложит файлы мода.",
-            "Проверь инструкцию автора в разделе «Описание» ниже.",
-            "Запускай только сюжетный режим GTA V (в Online используй переключатель «Online»).",
+            "Нажми «Установить» — Carbon автоматически применит .oiv пакеты, minimap.rpf, gameconfig.xml, dlc.rpf (+ dlclist.xml) и скрипты!",
+            "Зависимости (ASI Loader, RageOpenV, HeapAdjuster, PackfileLimitAdjuster, SHVDN3) подтянутся сами.",
+            "Запускай сюжетный режим GTA V (перед входом в GTA Online включай переключатель «Online»).",
         ],
-        f"Категория: {title or category}. Для удаления в 1 клик используй вкладку «Менеджер».",
+        f"Категория: {title or category}. Если мод раньше не сработал — нажми «Починить все моды» в разделе «Ядро» или «Менеджер».",
     )

@@ -88,11 +88,12 @@ SAMPLE_SETTINGS_XML = """<?xml version="1.0" encoding="utf-8" ?>
 
 class TestCatalogAndBuiltinMods(unittest.TestCase):
     def test_catalog_integrity(self) -> None:
-        self.assertEqual(len(MOD_CATALOG), 95, f"Expected 95 mods, got {len(MOD_CATALOG)}")
+        self.assertEqual(len(MOD_CATALOG), 98, f"Expected 98 mods, got {len(MOD_CATALOG)}")
         ids = [m["id"] for m in MOD_CATALOG]
         self.assertEqual(len(ids), len(set(ids)), "Duplicate mod IDs found")
         valid_cats = {c["id"] for c in CATEGORIES if c["id"] != "all"}
         gh_count = 0
+        g5m_core_count = 0
         cs_count = 0
         for mod in MOD_CATALOG:
             self.assertIn(mod["category"], valid_cats, f"Invalid category for {mod['id']}")
@@ -103,9 +104,12 @@ class TestCatalogAndBuiltinMods(unittest.TestCase):
                 self.assertIn(mod["id"], BUILTIN_CS_MODS)
             if mod["source_type"] == "github_release":
                 gh_count += 1
+            if mod["source_type"] == "gta5mods_core":
+                g5m_core_count += 1
             if mod["source_type"] == "graphics_preset":
                 self.assertIn(mod["preset_id"], GRAPHICS_PRESETS)
-        self.assertEqual(gh_count, 26)
+        self.assertEqual(gh_count, 27)
+        self.assertEqual(g5m_core_count, 2)
         self.assertEqual(cs_count, 65)
 
     def test_packs_reference_valid_mods(self) -> None:
@@ -194,13 +198,14 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
 
     def test_mod_lifecycle_and_safe_online_quarantine(self) -> None:
         # Install built-in C# mod
-        res = install_mod(
-            "flash_speedster",
-            gta_path=str(self.mock_gta),
-            settings_path=self.settings_xml,
-            data_dir=self.data_dir,
-            config_path=self.config_path,
-        )
+        with patch("carbon_backend.mod_installer.ensure_core_dependencies", return_value=([], [])):
+            res = install_mod(
+                "flash_speedster",
+                gta_path=str(self.mock_gta),
+                settings_path=self.settings_xml,
+                data_dir=self.data_dir,
+                config_path=self.config_path,
+            )
         self.assertTrue(res["ok"])
         cs_file = self.mock_gta / "scripts" / "Carbon_FlashSpeedster.cs"
         self.assertTrue(cs_file.is_file())
@@ -251,13 +256,14 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
         self.assertIn("-nobattleye", read_commandline_flags(str(self.mock_gta)))
 
         # Install pack superhero_imba (12 built-in C# mods)
-        pack_res = install_pack(
-            "superhero_imba",
-            gta_path=str(self.mock_gta),
-            settings_path=self.settings_xml,
-            data_dir=self.data_dir,
-            config_path=self.config_path,
-        )
+        with patch("carbon_backend.mod_installer.ensure_core_dependencies", return_value=([], [])):
+            pack_res = install_pack(
+                "superhero_imba",
+                gta_path=str(self.mock_gta),
+                settings_path=self.settings_xml,
+                data_dir=self.data_dir,
+                config_path=self.config_path,
+            )
         self.assertTrue(pack_res["ok"])
         self.assertIn("flash_speedster", pack_res["skipped"])
         self.assertEqual(len(pack_res["installed"]), 11)
@@ -283,7 +289,7 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
         with patch("carbon_backend.app.get_catalog_view", return_value=get_catalog_view(self.data_dir, str(self.mock_gta))):
             r = client.get("/api/mods")
             self.assertEqual(r.status_code, 200)
-            self.assertEqual(len(r.json()["mods"]), 95)
+            self.assertEqual(len(r.json()["mods"]), 98)
 
         r = client.get("/")
         self.assertEqual(r.status_code, 200)
@@ -316,17 +322,18 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
             return Path(dest)
 
         with patch("carbon_backend.mod_installer._resolve_github_asset", return_value=("https://example.com/Disarm.asi", "Disarm.asi", "v1.0.0")), \
-             patch("carbon_backend.mod_installer._download_file", side_effect=fake_dl):
+             patch("carbon_backend.mod_installer._download_file", side_effect=fake_dl), \
+             patch("carbon_backend.mod_installer.ensure_core_dependencies", return_value=([], [])):
             res = install_mod("gta4_disarm", str(self.mock_gta), self.settings_xml, self.data_dir, self.config_path)
             self.assertTrue(res["ok"])
             self.assertTrue((self.mock_gta / "Disarm.asi").is_file())
 
-    def test_all_104_webp_covers_exist(self) -> None:
+    def test_all_107_webp_covers_exist(self) -> None:
         import hashlib
         covers_dir = Path(__file__).resolve().parent.parent / "web" / "covers"
         self.assertTrue((covers_dir / "hero.webp").is_file())
         expected = ["hero.webp"] + [f"{m['id']}.webp" for m in MOD_CATALOG] + [f"pack_{p['id']}.webp" for p in MOD_PACKS]
-        self.assertEqual(len(expected), 104)
+        self.assertEqual(len(expected), 107)
         mod_hashes = set()
         for name in expected:
             p = covers_dir / name
@@ -337,9 +344,9 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
             self.assertEqual(header[8:12], b"WEBP", f"Invalid WEBP header: {name}")
             if name != "hero.webp" and not name.startswith("pack_"):
                 mod_hashes.add(hashlib.sha256(raw).hexdigest())
-        self.assertEqual(len(mod_hashes), 95, f"Expected 95 UNIQUE mod cover hashes, got {len(mod_hashes)}")
+        self.assertEqual(len(mod_hashes), 98, f"Expected 98 UNIQUE mod cover hashes, got {len(mod_hashes)}")
 
-    def test_all_95_mods_have_control_tutorials(self) -> None:
+    def test_all_98_mods_have_control_tutorials(self) -> None:
         from carbon_backend.mod_tutorials import MOD_TUTORIALS, build_gta5mods_tutorial
 
         for mod in MOD_CATALOG:
@@ -355,7 +362,7 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
             self.assertTrue(tut.get("tip"), f"Missing tip for {mid}")
 
         cat = get_catalog_view(self.data_dir, str(self.mock_gta))
-        self.assertEqual(len(cat["mods"]), 95)
+        self.assertEqual(len(cat["mods"]), 98)
         for m in cat["mods"]:
             self.assertIn("tutorial", m)
             self.assertGreaterEqual(len(m["tutorial"]["controls"]), 1)
@@ -403,13 +410,19 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
         self.assertIn("Add-On", parsed[0]["tags"])
         self.assertIn("img.gta5-mods.com", parsed[0]["image"])
 
-        # Test Add-On dlc.rpf smart deploy
+        # Test Add-On dlc.rpf smart deploy (mocking RPF7 & auto-deps)
         stage_addon = self.root / "stage_addon"
         (stage_addon / "gtr17").mkdir(parents=True)
         (stage_addon / "gtr17" / "dlc.rpf").write_bytes(b"DLC_RPF_MOCK")
-        files, dlcs, note = deploy_staged_mod(stage_addon, "2017-nissan-gtr-nismo", self.mock_gta)
+        with patch("carbon_backend.gta5mods_client.rpf_add_dlc", return_value={"ok": True, "changed": True}) as mock_add, \
+             patch("carbon_backend.gta5mods_client.ensure_core_dependencies", return_value=(["RageOpenV"], [])):
+            files, dlcs, rpf_targets, note, auto_inst, warns = deploy_staged_mod(
+                stage_addon, "2017-nissan-gtr-nismo", self.mock_gta, data_dir=self.data_dir
+            )
+            mock_add.assert_called_once()
         self.assertIn("mods/update/x64/dlcpacks/gtr17/dlc.rpf", files)
         self.assertIn("gtr17", dlcs)
+        self.assertIn("dlclist:gtr17", rpf_targets)
         self.assertTrue((self.mock_gta / "mods" / "update" / "x64" / "dlcpacks" / "gtr17" / "dlc.rpf").is_file())
         self.assertIn("dlclist.xml", note)
 
@@ -417,8 +430,11 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
         stage_rep = self.root / "stage_rep"
         stage_rep.mkdir()
         (stage_rep / "adder.ytf").write_bytes(b"YTF")
-        files2, dlcs2, _ = deploy_staged_mod(stage_rep, "cool-replace-car", self.mock_gta)
+        files2, dlcs2, rpf2, _, _, _ = deploy_staged_mod(
+            stage_rep, "cool-replace-car", self.mock_gta, data_dir=self.data_dir
+        )
         self.assertEqual(dlcs2, [])
+        self.assertEqual(rpf2, [])
         self.assertTrue(any("_carbon_gta5mods/cool-replace-car/adder.ytf" in f for f in files2))
 
         # Smoke test FastAPI endpoint with mock
@@ -428,6 +444,110 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
             r = client.get("/api/gta5mods/browse?category=vehicles")
             self.assertEqual(r.status_code, 200)
             self.assertEqual(len(r.json()["items"]), 1)
+
+    def test_colored_map_and_oiv_deploy_filters_backups_and_old_versions(self) -> None:
+        from carbon_backend.gta5mods_client import deploy_staged_mod
+
+        # Mimic exact 4K Satellite View Map layout
+        stage_map = self.root / "stage_map"
+        (stage_map / "MAP").mkdir(parents=True)
+        (stage_map / "MAP" / "dlc.rpf").write_bytes(b"MAP_DLC_RPF")
+        (stage_map / "radar satalite view" / "BACKUP FILES").mkdir(parents=True)
+        (stage_map / "radar satalite view" / "minimap.rpf").write_bytes(b"NEW_MINIMAP")
+        (stage_map / "radar satalite view" / "BACKUP FILES" / "minimap.rpf").write_bytes(b"OLD_BACKUP")
+        (stage_map / "Copy to scripts folder" / "Radar Zoom").mkdir(parents=True)
+        (stage_map / "Copy to scripts folder" / "Radar Zoom" / "RadarZoom.dll").write_bytes(b"DLL")
+        (stage_map / "Copy to scripts folder" / "Radar Zoom" / "RadarZoom.ini").write_bytes(b"INI")
+
+        with patch("carbon_backend.gta5mods_client.rpf_add_dlc", return_value={"ok": True, "changed": True}) as mock_dlc, \
+             patch("carbon_backend.gta5mods_client.rpf_put_file", return_value={"ok": True}) as mock_put, \
+             patch("carbon_backend.gta5mods_client.ensure_core_dependencies", return_value=(["RageOpenV", "SHVDN 3"], [])):
+            files, dlcs, rpf_targets, note, auto_inst, _ = deploy_staged_mod(
+                stage_map, "satalite-view-map", self.mock_gta, data_dir=self.data_dir
+            )
+            mock_dlc.assert_called_once_with(self.mock_gta, "map", data_dir=self.data_dir)
+            mock_put.assert_called_once()
+            put_src = Path(mock_put.call_args.args[3])
+            self.assertNotIn("BACKUP", str(put_src).upper())
+            self.assertEqual(mock_put.call_args.args[1], "x64e.rpf")
+            self.assertIn("minimap.rpf", mock_put.call_args.args[2])
+
+        self.assertIn("map", dlcs)
+        self.assertIn("scripts/RadarZoom.dll", files)
+        self.assertIn("scripts/RadarZoom.ini", files)
+        self.assertTrue((self.mock_gta / "scripts" / "RadarZoom.dll").is_file())
+
+        # Mimic ERO 1.9.4 + Old ver. 1.9.3 layout
+        stage_ero = self.root / "stage_ero"
+        (stage_ero / "Old ver. 1.9.3").mkdir(parents=True)
+        (stage_ero / "ERO1.9.4.oiv").write_bytes(b"OIV_NEW")
+        (stage_ero / "Old ver. 1.9.3" / "ERO1.9.3.oiv").write_bytes(b"OIV_OLD")
+
+        with patch("carbon_backend.gta5mods_client.rpf_install_oiv", return_value={"ok": True, "applied": 3, "touched_rpfs": ["update\\update.rpf"], "dlc_items": [], "warnings": []}) as mock_oiv, \
+             patch("carbon_backend.gta5mods_client.ensure_core_dependencies", return_value=(["RageOpenV"], [])):
+            files_e, _, rpf_e, note_e, _, _ = deploy_staged_mod(
+                stage_ero, "euphoria-ragdoll-overhaul-ero", self.mock_gta, data_dir=self.data_dir
+            )
+            mock_oiv.assert_called_once()
+            self.assertTrue(str(mock_oiv.call_args.args[1]).endswith("ERO1.9.4.oiv"))
+        self.assertIn("oiv:update\\update.rpf", rpf_e)
+        self.assertIn(".oiv", note_e)
+
+    def test_rpf_engine_real_rpf7_and_oiv_sandboxed(self) -> None:
+        from carbon_backend.rpf_engine import (
+            rpf_add_dlc,
+            rpf_create_test_rpf,
+            rpf_install_oiv,
+            rpf_list_dlc,
+            rpf_put_file,
+            rpf_remove_dlc,
+        )
+
+        # Remove mock GTA5.exe so CodeWalker uses OPEN test RPFs cleanly without retail key scan
+        (self.mock_gta / "GTA5.exe").unlink(missing_ok=True)
+        (self.mock_gta / "update").mkdir(parents=True, exist_ok=True)
+        rpf_create_test_rpf(self.mock_gta / "update" / "update.rpf", data_dir=self.data_dir)
+        rpf_create_test_rpf(self.mock_gta / "x64e.rpf", data_dir=self.data_dir)
+
+        # 1. Auto-copy update.rpf -> mods\update\update.rpf + add 'map' to dlclist.xml
+        rpf_add_dlc(self.mock_gta, "map", data_dir=self.data_dir)
+        self.assertTrue((self.mock_gta / "mods" / "update" / "update.rpf").is_file())
+        self.assertIn("map", rpf_list_dlc(self.mock_gta, data_dir=self.data_dir))
+
+        # 2. Remove 'map' from dlclist.xml
+        rpf_remove_dlc(self.mock_gta, "map", data_dir=self.data_dir)
+        self.assertNotIn("map", rpf_list_dlc(self.mock_gta, data_dir=self.data_dir))
+
+        # 3. Inject minimap.rpf into mods\x64e.rpf -> levels\gta5\minimap.rpf
+        fake_mini = self.root / "minimap.rpf"
+        fake_mini.write_bytes(b"FAKE_MINIMAP_CONTENT" * 10)
+        put_res = rpf_put_file(self.mock_gta, "x64e.rpf", r"levels\gta5\minimap.rpf", fake_mini, data_dir=self.data_dir)
+        self.assertTrue(put_res["ok"])
+        self.assertTrue((self.mock_gta / "mods" / "x64e.rpf").is_file())
+
+        # 4. Install synthetic .oiv package adding a file + XML dlclist entry
+        oiv_path = self.root / "test_mod.oiv"
+        assembly = """<?xml version="1.0" encoding="UTF-8"?>
+<package version="2.0" target="Five">
+  <metadata><name>Test OIV</name></metadata>
+  <content>
+    <archive path="update\\update.rpf" createIfNotExist="False" type="RPF7">
+      <add source="behaviours.xml">\\common\\data\\naturalmotion\\behaviours.xml</add>
+      <xml path="common\\data\\dlclist.xml">
+        <add xpath="/SMandatoryPacksData/Paths">
+          <Item>dlcpacks:/oivtest/</Item>
+        </add>
+      </xml>
+    </archive>
+  </content>
+</package>"""
+        with zipfile.ZipFile(oiv_path, "w") as zf:
+            zf.writestr("assembly.xml", assembly)
+            zf.writestr("content/behaviours.xml", "<Behaviours />")
+        oiv_res = rpf_install_oiv(self.mock_gta, oiv_path, data_dir=self.data_dir)
+        self.assertTrue(oiv_res["ok"])
+        self.assertGreaterEqual(oiv_res["applied"], 2)
+        self.assertIn("oivtest", rpf_list_dlc(self.mock_gta, data_dir=self.data_dir))
 
 
 if __name__ == "__main__":

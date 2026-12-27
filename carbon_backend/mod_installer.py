@@ -18,6 +18,7 @@ from .builtin_mods import BUILTIN_CS_MODS
 from .gta_detector import DATA_DIR, detect_gta_path, load_config, save_config
 from .mod_catalog import CATEGORIES, MOD_BY_ID, MOD_CATALOG, MOD_PACKS, PACK_BY_ID
 from .mod_tutorials import get_mod_tutorial
+from .rpf_engine import rpf_add_dlc, rpf_remove_dlc
 from .settings_manager import add_commandline_flag, apply_preset, remove_commandline_flag
 
 MANIFEST_PATH = DATA_DIR / "installed_manifest.json"
@@ -29,6 +30,12 @@ QUARANTINE_MANIFEST = DATA_DIR / "quarantine_manifest.json"
 CORE_ONLINE_RISKY_FILES = [
     "ScriptHookV.dll",
     "dinput8.dll",
+    "RageOpenV.asi",
+    "OpenIV.asi",
+    "HeapAdjuster.asi",
+    "HeapAdjuster.ini",
+    "PackfileLimitAdjuster.asi",
+    "PackfileLimitAdjuster.ini",
     "ScriptHookVDotNet.asi",
     "ScriptHookVDotNet2.dll",
     "ScriptHookVDotNet3.dll",
@@ -168,7 +175,20 @@ def _extract_with_rules(zf: zipfile.ZipFile, rules: List[Dict[str, str]], gta_di
         return _auto_extract_zip(zf, gta_dir)
 
     for rule in rules:
-        if "match_file" in rule:
+        if "match_exact" in rule:
+            want_rel = rule["match_exact"].replace("\\", "/").lstrip("/").lower()
+            dest_rel = _safe_rel_path(rule["dest"])
+            for info in members:
+                norm_name = info.filename.replace("\\", "/").lstrip("/").lower()
+                if norm_name == want_rel:
+                    dest_path = _safe_join(gta_dir, dest_rel)
+                    dest_path.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(info) as src, dest_path.open("wb") as out:
+                        shutil.copyfileobj(src, out)
+                    installed_files.append(dest_rel)
+                    break
+
+        elif "match_file" in rule:
             want = rule["match_file"].lower()
             dest_rel = _safe_rel_path(rule["dest"])
             for info in members:
@@ -305,6 +325,12 @@ def get_catalog_view(data_dir: Optional[Path] = None, gta_path: Optional[str] = 
         if not installed and gta_dir and gta_dir.is_dir():
             if m_id == "ultimate_asi_loader" and (gta_dir / "dinput8.dll").is_file():
                 external_present = True
+            elif m_id == "rage_openv" and ((gta_dir / "RageOpenV.asi").is_file() or (gta_dir / "OpenIV.asi").is_file()):
+                external_present = True
+            elif m_id == "heap_adjuster" and (gta_dir / "HeapAdjuster.asi").is_file():
+                external_present = True
+            elif m_id == "packfile_limit_adjuster" and (gta_dir / "PackfileLimitAdjuster.asi").is_file():
+                external_present = True
             elif m_id == "shvdn3_nightly" and (gta_dir / "ScriptHookVDotNet.asi").is_file():
                 external_present = True
             elif m_id == "menyoo_2" and (gta_dir / "Menyoo.asi").is_file():
@@ -364,12 +390,74 @@ def get_catalog_view(data_dir: Optional[Path] = None, gta_path: Optional[str] = 
     }
 
 
+def ensure_core_dependencies(
+    needs: List[str],
+    gta_path: Optional[str] = None,
+    data_dir: Optional[Path] = None,
+    config_path: Optional[Path] = None,
+    _skip_ids: Optional[set[str]] = None,
+) -> tuple[List[str], List[str]]:
+    """Automatically install missing core dependencies needed for a mod to actually work.
+
+    Returns (auto_installed_names, warnings). Never fails hard on optional/external ScriptHookV.
+    """
+    resolved_gta = gta_path or detect_gta_path(config_path)
+    if not resolved_gta:
+        return [], ["Папка GTA V не найдена."]
+    gta_dir = Path(resolved_gta)
+    skip = set(_skip_ids or ())
+    auto_installed: List[str] = []
+    warnings: List[str] = []
+    need_set = set(needs)
+
+    def _try_install(dep_id: str, check_fn: Any) -> None:
+        if dep_id in skip or check_fn():
+            return
+        try:
+            install_mod(
+                dep_id,
+                gta_path=str(gta_dir),
+                data_dir=data_dir,
+                config_path=config_path,
+                _skip_deps=True,
+            )
+            mod_name = MOD_BY_ID[dep_id]["name"] if dep_id in MOD_BY_ID else dep_id
+            auto_installed.append(mod_name)
+        except Exception as exc:
+            warnings.append(f"Не удалось авто-установить {dep_id}: {exc}")
+
+    if need_set & {"asi", "mods_folder", "shvdn"}:
+        _try_install("ultimate_asi_loader", lambda: (gta_dir / "dinput8.dll").is_file())
+
+    if "mods_folder" in need_set:
+        _try_install(
+            "rage_openv",
+            lambda: (gta_dir / "RageOpenV.asi").is_file() or (gta_dir / "OpenIV.asi").is_file(),
+        )
+        _try_install("heap_adjuster", lambda: (gta_dir / "HeapAdjuster.asi").is_file())
+        _try_install("packfile_limit_adjuster", lambda: (gta_dir / "PackfileLimitAdjuster.asi").is_file())
+
+    if "shvdn" in need_set:
+        _try_install(
+            "shvdn3_nightly",
+            lambda: (gta_dir / "ScriptHookVDotNet.asi").is_file() and (gta_dir / "ScriptHookVDotNet3.dll").is_file(),
+        )
+
+    if ("scripthookv" in need_set or "shvdn" in need_set) and not (gta_dir / "ScriptHookV.dll").is_file():
+        warnings.append(
+            "Для запуска модов нужен ScriptHookV.dll — скачай с dev-c.com/gtav/scripthookv/ и перетащи ZIP в «Менеджер»."
+        )
+
+    return auto_installed, warnings
+
+
 def install_mod(
     mod_id: str,
     gta_path: Optional[str] = None,
     settings_path: Optional[Path] = None,
     data_dir: Optional[Path] = None,
     config_path: Optional[Path] = None,
+    _skip_deps: bool = False,
 ) -> Dict[str, Any]:
     mod = MOD_BY_ID.get(mod_id)
     if not mod:
@@ -403,6 +491,26 @@ def install_mod(
     _, cache_dir, _, _, _ = _resolve_paths(data_dir)
     installed_files: List[str] = []
     version = mod.get("version", "1.0")
+    auto_installed: List[str] = []
+    warnings: List[str] = []
+
+    core_skip_ids = {"ultimate_asi_loader", "rage_openv", "heap_adjuster", "packfile_limit_adjuster", "shvdn3_nightly"}
+    if not _skip_deps and mod_id not in core_skip_ids:
+        reqs = set(mod.get("requires") or [])
+        needs: List[str] = []
+        if mod["source_type"] == "builtin_cs":
+            needs = ["asi", "shvdn", "scripthookv"]
+        elif mod["source_type"] == "github_release":
+            if "shvdn3_nightly" in reqs:
+                needs = ["asi", "shvdn", "scripthookv"]
+            elif "scripthookv" in reqs:
+                needs = ["asi", "scripthookv"]
+            elif "ultimate_asi_loader" in reqs:
+                needs = ["asi"]
+        if needs:
+            auto_installed, warnings = ensure_core_dependencies(
+                needs, gta_path=str(gta_dir), data_dir=data_dir, config_path=config_path, _skip_ids={mod_id}
+            )
 
     if mod["source_type"] == "builtin_cs":
         payload = BUILTIN_CS_MODS[mod_id]
@@ -412,6 +520,39 @@ def install_mod(
         target = _safe_join(gta_dir, rel_path)
         target.write_text(payload["source"], encoding="utf-8")
         installed_files = [rel_path]
+
+    elif mod["source_type"] == "gta5mods_core":
+        from .gta5mods_client import USER_AGENT, _resolve_direct_download
+        g_cat = mod["g5m_category"]
+        g_slug = mod["g5m_slug"]
+        direct_url, asset_name, cj = _resolve_direct_download(g_cat, g_slug)
+        safe_asset = re.sub(r"[^a-zA-Z0-9._-]", "_", asset_name)
+        dl_path = cache_dir / f"{mod_id}_{safe_asset}"
+        dl_path.parent.mkdir(parents=True, exist_ok=True)
+        if not dl_path.is_file() or dl_path.stat().st_size < 100:
+            opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            opener.addheaders = [
+                ("User-Agent", USER_AGENT),
+                ("Referer", f"https://www.gta5-mods.com/ru/{g_cat}/{g_slug}"),
+            ]
+            with opener.open(direct_url, timeout=60) as resp, dl_path.open("wb") as out:
+                shutil.copyfileobj(resp, out)
+        with zipfile.ZipFile(dl_path, "r") as zf:
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                fname = PurePosixPath(info.filename.replace("\\", "/")).name
+                fl = fname.lower()
+                if fl.endswith((".asi", ".ini")) or fl in ROOT_DLL_NAMES:
+                    rel = _safe_rel_path(fname)
+                    dest = _safe_join(gta_dir, rel)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(info) as src, dest.open("wb") as out:
+                        shutil.copyfileobj(src, out)
+                    installed_files.append(rel)
+        installed_files = list(dict.fromkeys(installed_files))
+        if not installed_files:
+            raise RuntimeError(f"В архиве {asset_name} не найдены .asi/.ini файлы.")
 
     elif mod["source_type"] == "github_release":
         url, asset_name, tag = _resolve_github_asset(mod)
@@ -448,7 +589,7 @@ def install_mod(
             raise RuntimeError(f"Архив {asset_name} скачан, но нужные файлы не найдены внутри.")
 
     cfg = load_config(config_path)
-    if cfg.get("auto_nobattleye", True) and mod["source_type"] in ("builtin_cs", "github_release"):
+    if cfg.get("auto_nobattleye", True) and mod["source_type"] in ("builtin_cs", "github_release", "gta5mods_core"):
         try:
             add_commandline_flag("-nobattleye", str(gta_dir))
         except OSError:
@@ -466,13 +607,16 @@ def install_mod(
     }
     save_manifest(manifest, data_dir)
 
+    extra_msg = f" (авто-ядро: {', '.join(auto_installed)})" if auto_installed else ""
     return {
         "ok": True,
         "mod_id": mod_id,
         "name": mod["name"],
         "version": version,
         "files": installed_files,
-        "message": f"«{mod['name']}» установлен ({len(installed_files)} файл.)",
+        "auto_installed": auto_installed,
+        "warnings": warnings,
+        "message": f"«{mod['name']}» установлен ({len(installed_files)} файл.){extra_msg}",
     }
 
 
@@ -498,7 +642,13 @@ def uninstall_mod(
                 other_refs.add(f.replace("\\", "/").lower())
 
     removed: List[str] = []
+    warnings: List[str] = []
     if gta_dir and gta_dir.is_dir():
+        for dlc in entry.get("dlc_items") or []:
+            try:
+                rpf_remove_dlc(gta_dir, dlc, data_dir=data_dir)
+            except Exception as exc:
+                warnings.append(f"Не удалось убрать {dlc} из dlclist.xml: {exc}")
         for rel in entry.get("files", []):
             norm = rel.replace("\\", "/").lower()
             if norm in other_refs:
@@ -521,6 +671,7 @@ def uninstall_mod(
         "ok": True,
         "mod_id": mod_id,
         "removed": removed,
+        "warnings": warnings,
         "message": f"«{name}» удалён.",
     }
 
@@ -554,6 +705,11 @@ def toggle_mod(
 
     if not enabled:
         vault.mkdir(parents=True, exist_ok=True)
+        for dlc in entry.get("dlc_items") or []:
+            try:
+                rpf_remove_dlc(gta_dir, dlc, data_dir=data_dir)
+            except Exception:
+                pass
         for rel in entry.get("files", []):
             src = _safe_join(gta_dir, rel)
             if src.is_file():
@@ -570,6 +726,11 @@ def toggle_mod(
                 shutil.move(str(src), str(dst))
         if vault.is_dir():
             shutil.rmtree(vault, ignore_errors=True)
+        for dlc in entry.get("dlc_items") or []:
+            try:
+                rpf_add_dlc(gta_dir, dlc, data_dir=data_dir)
+            except Exception:
+                pass
 
     entry["enabled"] = bool(enabled)
     save_manifest(manifest, data_dir)
@@ -725,15 +886,22 @@ def import_local_mod(
     mod_id = f"custom_{slug}"
 
     installed_files: List[str] = []
-    root_dll_names = {
-        "scripthookv.dll",
-        "dinput8.dll",
-        "scripthookvdotnet2.dll",
-        "scripthookvdotnet3.dll",
-        "dsound.dll",
-        "xinput1_4.dll",
-        "dxgi.dll",
-    }
+    dlc_items: List[str] = []
+    rpf_targets: List[str] = []
+    auto_installed: List[str] = []
+    warnings: List[str] = []
+    extra_msg = ""
+
+    root_dll_names = ROOT_DLL_NAMES
+
+    is_shv_zip = False
+    if lower_name.endswith(".zip"):
+        try:
+            with zipfile.ZipFile(io.BytesIO(content_bytes), "r") as zf:
+                names_lower = [PurePosixPath(m.filename.replace("\\", "/")).name.lower() for m in zf.infolist() if not m.is_dir()]
+                is_shv_zip = "scripthookv.dll" in names_lower
+        except zipfile.BadZipFile:
+            is_shv_zip = False
 
     if lower_name.endswith(".cs"):
         rel = _safe_rel_path(f"scripts/{clean_name}")
@@ -741,12 +909,14 @@ def import_local_mod(
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content_bytes)
         installed_files.append(rel)
+        auto_installed, warnings = ensure_core_dependencies(["asi", "shvdn", "scripthookv"], str(gta_dir), data_dir, config_path)
 
     elif lower_name.endswith(".asi"):
         rel = _safe_rel_path(clean_name)
         target = _safe_join(gta_dir, rel)
         target.write_bytes(content_bytes)
         installed_files.append(rel)
+        auto_installed, warnings = ensure_core_dependencies(["asi", "scripthookv"], str(gta_dir), data_dir, config_path)
 
     elif lower_name.endswith(".dll"):
         if lower_name in root_dll_names:
@@ -758,56 +928,54 @@ def import_local_mod(
         target.write_bytes(content_bytes)
         installed_files.append(rel)
 
-    elif lower_name.endswith(".zip"):
+    elif is_shv_zip:
         with zipfile.ZipFile(io.BytesIO(content_bytes), "r") as zf:
-            members = [m for m in zf.infolist() if not m.is_dir()]
-            # Special smart detection for official ScriptHookV ZIP (contains bin/ScriptHookV.dll)
-            names_lower = [PurePosixPath(m.filename.replace("\\", "/")).name.lower() for m in members]
-            is_shv_bundle = "scripthookv.dll" in names_lower
-
-            for info in members:
-                norm = info.filename.replace("\\", "/")
-                pp = PurePosixPath(norm)
-                fname = pp.name
-                fl = fname.lower()
-
-                if is_shv_bundle and fl in ("scripthookv.dll", "dinput8.dll", "nativetrainer.asi"):
-                    # From ScriptHookV bundle, install ScriptHookV.dll & dinput8.dll to GTA root
-                    if fl == "nativetrainer.asi":
-                        continue
-                    rel = _safe_rel_path(fname)
-                elif fl.endswith(".asi"):
-                    rel = _safe_rel_path(fname)
-                elif fl.endswith(".cs"):
-                    rel = _safe_rel_path(f"scripts/{fname}")
-                elif fl in root_dll_names:
-                    rel = _safe_rel_path(fname)
-                elif fl.endswith(".dll"):
-                    rel = _safe_rel_path(f"scripts/{fname}")
-                elif "menyoostuff" in [p.lower() for p in pp.parts]:
-                    idx = [p.lower() for p in pp.parts].index("menyoostuff")
-                    rel = _safe_rel_path("menyooStuff/" + "/".join(pp.parts[idx + 1 :]))
-                elif "chaosmod" in [p.lower() for p in pp.parts]:
-                    idx = [p.lower() for p in pp.parts].index("chaosmod")
-                    rel = _safe_rel_path("chaosmod/" + "/".join(pp.parts[idx + 1 :]))
-                elif "scripts" in [p.lower() for p in pp.parts]:
-                    idx = [p.lower() for p in pp.parts].index("scripts")
-                    rel = _safe_rel_path("scripts/" + "/".join(pp.parts[idx + 1 :]))
-                else:
+            for info in zf.infolist():
+                if info.is_dir():
                     continue
+                fname = PurePosixPath(info.filename.replace("\\", "/")).name
+                fl = fname.lower()
+                if fl in ("scripthookv.dll", "dinput8.dll"):
+                    rel = _safe_rel_path(fname)
+                    dest_path = _safe_join(gta_dir, rel)
+                    dest_path.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(info) as src, dest_path.open("wb") as out:
+                        shutil.copyfileobj(src, out)
+                    installed_files.append(rel)
+        installed_files = list(dict.fromkeys(installed_files))
 
-                dest_path = _safe_join(gta_dir, rel)
-                dest_path.parent.mkdir(parents=True, exist_ok=True)
-                with zf.open(info) as src, dest_path.open("wb") as out:
-                    shutil.copyfileobj(src, out)
-                installed_files.append(rel)
-
-            installed_files = list(dict.fromkeys(installed_files))
+    elif lower_name.endswith((".zip", ".rar", ".7z", ".oiv", ".rpf")):
+        import tempfile
+        from .gta5mods_client import _extract_archive_to_staging, deploy_staged_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            archive_file = tmp_path / clean_name
+            archive_file.write_bytes(content_bytes)
+            stage_dir = tmp_path / "stage"
+            stage_dir.mkdir(parents=True, exist_ok=True)
+            if lower_name.endswith((".oiv", ".rpf")):
+                shutil.copy2(archive_file, stage_dir / clean_name)
+            else:
+                _extract_archive_to_staging(archive_file, stage_dir)
+            (
+                installed_files,
+                dlc_items,
+                rpf_targets,
+                extra_msg,
+                auto_installed,
+                warnings,
+            ) = deploy_staged_mod(
+                stage_dir,
+                slug,
+                gta_dir,
+                data_dir=data_dir,
+                config_path=config_path,
+            )
     else:
-        raise ValueError("Поддерживаются только файлы .zip, .asi, .cs и .dll.")
+        raise ValueError("Поддерживаются файлы .zip, .rar, .7z, .oiv, .rpf, .asi, .cs и .dll.")
 
-    if not installed_files:
-        raise ValueError("В архиве не найдено подходящих файлов модов (.asi, .cs, .dll).")
+    if not installed_files and not rpf_targets and not dlc_items:
+        raise ValueError("В файле не найдено подходящих компонентов мода.")
 
     cfg = load_config(config_path)
     if cfg.get("auto_nobattleye", True):
@@ -825,15 +993,137 @@ def import_local_mod(
         "enabled": True,
         "installed_at": datetime.now().strftime("%d.%m.%Y %H:%M"),
         "files": installed_files,
+        "dlc_items": dlc_items,
+        "rpf_targets": rpf_targets,
     }
     save_manifest(manifest, data_dir)
 
+    msg = f"Импортирован «{stem}»!" + (f" {extra_msg}" if extra_msg else f" ({len(installed_files)} файл.)")
     return {
         "ok": True,
         "mod_id": mod_id,
         "name": stem,
         "files": installed_files,
-        "message": f"Импортирован «{stem}» ({len(installed_files)} файл.)!",
+        "dlc_items": dlc_items,
+        "rpf_targets": rpf_targets,
+        "auto_installed": auto_installed,
+        "warnings": warnings,
+        "message": msg,
+    }
+
+
+def repair_all_mods(
+    gta_path: Optional[str] = None,
+    data_dir: Optional[Path] = None,
+    config_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """One-click repair: install missing core, register all dlcpacks in dlclist.xml,
+    and re-apply cached GTA5-Mods archives (.oiv, minimap.rpf, dlc.rpf) natively."""
+    import tempfile
+    from .gta5mods_client import _extract_archive_to_staging, deploy_staged_mod
+
+    resolved_gta = gta_path or detect_gta_path(config_path)
+    if not resolved_gta:
+        raise FileNotFoundError("Папка GTA V не найдена.")
+    gta_dir = Path(resolved_gta)
+    if not gta_dir.is_dir():
+        raise FileNotFoundError(f"Папка не существует: {gta_dir}")
+
+    # 1. Ensure all core dependencies & -nobattleye
+    auto_installed, warnings = ensure_core_dependencies(
+        ["asi", "mods_folder", "shvdn", "scripthookv"],
+        gta_path=str(gta_dir),
+        data_dir=data_dir,
+        config_path=config_path,
+    )
+    try:
+        add_commandline_flag("-nobattleye", str(gta_dir))
+    except OSError:
+        pass
+
+    # 2. Register every user dlcpacks/<name>/dlc.rpf in dlclist.xml
+    registered_dlcs: List[str] = []
+    dlcpacks_dir = gta_dir / "mods" / "update" / "x64" / "dlcpacks"
+    if dlcpacks_dir.is_dir():
+        for child in sorted(dlcpacks_dir.iterdir()):
+            if child.is_dir() and (child / "dlc.rpf").is_file():
+                try:
+                    res = rpf_add_dlc(gta_dir, child.name, data_dir=data_dir)
+                    if res.get("changed"):
+                        registered_dlcs.append(child.name)
+                except Exception as exc:
+                    warnings.append(f"dlclist.xml ({child.name}): {exc}")
+
+    # 3. Re-deploy cached GTA5-Mods archives that previously fell back or lacked RPF targets
+    _, cache_dir, _, _, _ = _resolve_paths(data_dir)
+    g5m_cache = cache_dir / "gta5mods"
+    manifest = load_manifest(data_dir)
+    repaired_mods: List[str] = []
+
+    if g5m_cache.is_dir():
+        for mod_id, entry in list(manifest.items()):
+            if not isinstance(entry, dict) or entry.get("source_type") != "gta5mods":
+                continue
+            slug = entry.get("slug") or ""
+            if not slug:
+                continue
+            files = entry.get("files") or []
+            needs_repair = (
+                any(f.startswith("_carbon_gta5mods/") for f in files)
+                or (bool(entry.get("dlc_items")) and not entry.get("rpf_targets"))
+            )
+            if not needs_repair:
+                continue
+            matches = [p for p in g5m_cache.iterdir() if p.is_file() and p.name.startswith(f"{slug}_")]
+            if not matches:
+                continue
+            archive_path = matches[0]
+            try:
+                with tempfile.TemporaryDirectory() as tmp:
+                    stage_dir = Path(tmp)
+                    _extract_archive_to_staging(archive_path, stage_dir)
+                    new_files, new_dlcs, new_rpf, _, dep_inst, dep_warn = deploy_staged_mod(
+                        stage_dir,
+                        slug,
+                        gta_dir,
+                        data_dir=data_dir,
+                        config_path=config_path,
+                    )
+                auto_installed.extend(dep_inst)
+                warnings.extend(dep_warn)
+                # Remove old fallback folder if mod installed natively now
+                if new_rpf or new_dlcs:
+                    fb_dir = gta_dir / "_carbon_gta5mods" / re.sub(r"[^a-zA-Z0-9._-]", "_", slug)[:48]
+                    if fb_dir.is_dir() and not any(f.startswith("_carbon_gta5mods/") for f in new_files):
+                        shutil.rmtree(fb_dir, ignore_errors=True)
+                entry["files"] = list(dict.fromkeys(new_files))
+                entry["dlc_items"] = list(dict.fromkeys(list(entry.get("dlc_items") or []) + new_dlcs))
+                entry["rpf_targets"] = list(dict.fromkeys(list(entry.get("rpf_targets") or []) + new_rpf))
+                repaired_mods.append(entry.get("name", mod_id))
+            except Exception as exc:
+                warnings.append(f"Ремонт «{entry.get('name', mod_id)}»: {exc}")
+
+    save_manifest(manifest, data_dir)
+    # Deduplicate lists
+    auto_installed = list(dict.fromkeys(auto_installed))
+    warnings = list(dict.fromkeys(warnings))
+
+    parts = []
+    if auto_installed:
+        parts.append(f"ядро: {', '.join(auto_installed)}")
+    if registered_dlcs:
+        parts.append(f"dlclist.xml: {', '.join(registered_dlcs)}")
+    if repaired_mods:
+        parts.append(f"переустановлено модов: {len(repaired_mods)}")
+    summary = " · ".join(parts) if parts else "все моды и ядро уже настроены!"
+
+    return {
+        "ok": True,
+        "auto_installed": auto_installed,
+        "registered_dlcs": registered_dlcs,
+        "repaired_mods": repaired_mods,
+        "warnings": warnings,
+        "message": f"Ремонт завершён — {summary}",
     }
 
 

@@ -52,7 +52,7 @@ const ICONS = {
 const VIEW_META = {
   dashboard: { idx: '01 /', title: 'Главная' },
   gta5mods: { idx: '02 /', title: 'GTA5-Mods.ru (80 000+ модов)' },
-  mods: { idx: '03 /', title: 'Встроенные моды (95)' },
+  mods: { idx: '03 /', title: 'Встроенные моды (98)' },
   packs: { idx: '04 /', title: 'Сборки в 1 клик' },
   settings: { idx: '05 /', title: 'Настройки GTA V' },
   manager: { idx: '06 /', title: 'Менеджер и Импорт' },
@@ -340,11 +340,35 @@ function renderCoreHealth() {
   const items = [
     {
       key: 'asi_loader',
-      title: 'ASI Loader',
+      title: 'ASI Loader (dinput8.dll)',
       ok: !!c.asi_loader,
-      desc: 'Загрузчик dinput8.dll для запуска Menyoo и других .asi модов.',
+      desc: 'Загрузчик всех .asi плагинов (RageOpenV, Menyoo, SHVDN3, анти-вылет).',
       actionLabel: c.asi_loader ? 'Готов' : 'Установить (1 клик)',
       action: () => installSingleMod('ultimate_asi_loader'),
+    },
+    {
+      key: 'mods_loader',
+      title: 'mods/ Loader (RageOpenV)',
+      ok: !!c.mods_loader,
+      desc: 'Заставляет GTA V загружать папку mods/ (цветная карта, Add-On авто, .oiv).',
+      actionLabel: c.mods_loader ? 'Готов' : 'Установить (1 клик)',
+      action: () => installSingleMod('rage_openv'),
+    },
+    {
+      key: 'crash_fixes',
+      title: 'Анти-вылет (Heap + Packfile)',
+      ok: !!c.crash_fixes,
+      desc: 'Убирает вылеты при запуске с картами, графикой и десятками Add-On машин.',
+      actionLabel: c.crash_fixes ? 'Готов' : 'Установить (1 клик)',
+      action: () => installCrashFixes(),
+    },
+    {
+      key: 'shvdn',
+      title: 'SHVDN 3',
+      ok: !!c.shvdn,
+      desc: 'Движок C#/.NET скриптов для 65 встроенных модов и RadarZoom.dll.',
+      actionLabel: c.shvdn ? 'Готов' : 'Установить (1 клик)',
+      action: () => installSingleMod('shvdn3_nightly'),
     },
     {
       key: 'scripthookv',
@@ -355,14 +379,6 @@ function renderCoreHealth() {
         : 'Официальный ScriptHookV.dll — скачай ZIP и перетащи в «Менеджер».',
       actionLabel: c.scripthookv ? 'Готов' : 'Открыть dev-c.com',
       action: () => c.scripthookv ? null : openExternalUrl('http://www.dev-c.com/gtav/scripthookv/'),
-    },
-    {
-      key: 'shvdn',
-      title: 'SHVDN 3',
-      ok: !!c.shvdn,
-      desc: 'Движок C#-скриптов для всех 25 имба-модов Carbon Launcher.',
-      actionLabel: c.shvdn ? 'Готов' : 'Установить (1 клик)',
-      action: () => installSingleMod('shvdn3_nightly'),
     },
     {
       key: 'nobattleye',
@@ -531,6 +547,7 @@ async function installSingleMod(modId) {
   try {
     const res = await api(`/api/mods/${modId}/install`, { method: 'POST' });
     toast(res.message || 'Мод установлен!', 'ok');
+    if (res.warnings && res.warnings.length) toast(res.warnings[0], 'err');
     await refreshStatusAndMods();
     if (modId.startsWith('preset_')) await loadSettings();
   } catch (err) {
@@ -538,6 +555,36 @@ async function installSingleMod(modId) {
   } finally {
     state.busyMods.delete(modId);
     renderModsGrid();
+  }
+}
+
+async function installCrashFixes() {
+  toast('Ставим HeapAdjuster и Packfile Limit Adjuster...', 'info');
+  try {
+    await api('/api/mods/heap_adjuster/install', { method: 'POST' });
+    await api('/api/mods/packfile_limit_adjuster/install', { method: 'POST' });
+    toast('Анти-вылет (HeapAdjuster + Packfile Limit Adjuster) установлен!', 'ok');
+    await refreshStatusAndMods();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function runRepairAllMods(btnEl) {
+  const prev = btnEl ? btnEl.textContent : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Ремонт...'; }
+  toast('Чиним ядро, регистрируем dlclist.xml и применяем моды (до 30 сек)...', 'info');
+  try {
+    const res = await api('/api/mods/repair-all', { method: 'POST' });
+    toast(res.message || 'Ремонт завершён!', 'ok');
+    if (res.warnings && res.warnings.length) {
+      res.warnings.slice(0, 2).forEach((w) => toast(w, 'err'));
+    }
+    await loadAllData();
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = prev; }
   }
 }
 
@@ -939,6 +986,9 @@ async function uploadLocalModFile(file) {
     const data = await resp.json();
     if (!resp.ok) throw new Error(data.detail || 'Ошибка импорта');
     toast(data.message, 'ok');
+    if (data.warnings && data.warnings.length) {
+      data.warnings.slice(0, 2).forEach((w) => toast(w, 'err'));
+    }
     await refreshStatusAndMods();
   } catch (err) {
     toast(err.message, 'err');
@@ -1073,14 +1123,17 @@ async function loadDashboardCars() {
 async function installG5mItem(category, slug, title, image, btnEl) {
   const idKey = `g5m_${slug.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`;
   state.busyMods.add(idKey);
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Скачивание...'; btnEl.classList.add('loading'); }
-  toast(`Скачиваем «${title || slug}» с GTA5-Mods.ru...`, 'info');
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Установка...'; btnEl.classList.add('loading'); }
+  toast(`Скачиваем и настраиваем RPF / dlclist.xml для «${title || slug}» (при первом запуске ~15–30 сек)...`, 'info');
   try {
     const res = await api('/api/gta5mods/install', {
       method: 'POST',
       body: JSON.stringify({ category, slug, title, image }),
     });
     toast(res.message || 'Мод установлен!', 'ok');
+    if (res.warnings && res.warnings.length) {
+      res.warnings.slice(0, 2).forEach((w) => toast(w, 'err'));
+    }
     await refreshStatusAndMods();
     if (state.g5m.loaded) loadGta5Mods(state.g5m.page);
     loadDashboardCars();
@@ -1184,6 +1237,10 @@ function wireEvents() {
   });
 
   document.getElementById('btn-install-starter-quick').addEventListener('click', () => installModPack('starter_core'));
+  const rBtn1 = document.getElementById('btn-repair-all-mods');
+  if (rBtn1) rBtn1.addEventListener('click', () => runRepairAllMods(rBtn1));
+  const rBtn2 = document.getElementById('btn-manager-repair-all');
+  if (rBtn2) rBtn2.addEventListener('click', () => runRepairAllMods(rBtn2));
 
   document.getElementById('mod-search').addEventListener('input', (e) => {
     state.searchQuery = e.target.value;

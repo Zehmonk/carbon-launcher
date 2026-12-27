@@ -46,6 +46,30 @@ def build_icons() -> None:
     run([sys.executable, str(ROOT / "assets" / "generate_icon.py")])
 
 
+def build_rpf_tool() -> Path:
+    exe = ROOT / "assets" / "CarbonRpfTool.exe"
+    if exe.is_file():
+        return exe
+    csc = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
+    ns = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\netstandard.dll")
+    sys.path.insert(0, str(ROOT))
+    from carbon_backend.rpf_engine import ensure_codewalker_libs
+    lib_dir = ensure_codewalker_libs()
+    print("[build] Compiling CarbonRpfTool.exe...")
+    run([
+        str(csc), "/nologo", "/target:exe", "/optimize+", "/platform:x64",
+        f"/out:{exe}",
+        f"/r:{ns}",
+        f"/r:{lib_dir / 'CodeWalker.Core.dll'}",
+        "/r:System.IO.Compression.dll",
+        "/r:System.IO.Compression.FileSystem.dll",
+        "/r:System.Xml.dll",
+        "/r:System.Web.Extensions.dll",
+        str(ROOT / "tools" / "CarbonRpfTool.cs"),
+    ])
+    return exe
+
+
 def build_portable_exe() -> Path:
     print("[build] Compiling CarbonLauncher.exe...")
     run([
@@ -58,6 +82,7 @@ def build_portable_exe() -> Path:
         "--icon", str(ROOT / "assets" / "carbon.ico"),
         "--add-data", f"{ROOT / 'web'};web",
         "--add-data", f"{ROOT / 'assets' / 'carbon.ico'};assets",
+        "--add-data", f"{ROOT / 'assets' / 'CarbonRpfTool.exe'};assets",
         "--hidden-import", "uvicorn.logging",
         "--hidden-import", "uvicorn.loops.auto",
         "--hidden-import", "uvicorn.protocols.http.auto",
@@ -111,6 +136,7 @@ def build_setup_exe(payload: Path) -> Path:
 
 def main() -> None:
     build_icons()
+    build_rpf_tool()
     ensure_build_venv()
     exe = build_portable_exe()
     payload = compress_payload(exe)

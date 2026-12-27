@@ -65,7 +65,7 @@
         <button class="nav-item" data-view="mods">
           <span class="nav-icon" data-icon="sparkles"></span>
           <span>Встроенные</span>
-          <span class="nav-badge" id="nav-mods-total">95</span>
+          <span class="nav-badge" id="nav-mods-total">98</span>
         </button>
         <button class="nav-item" data-view="packs">
           <span class="nav-icon" data-icon="layers"></span>
@@ -146,7 +146,7 @@
               </div>
               <h2 class="hero-title">Carbon Launcher<br /><span class="chrome-text">80 000+ модов и машин</span></h2>
               <p class="hero-subtitle" id="hero-subtitle">
-                Живой каталог ru.gta5-mods.com (20 000+ авто, скрипты, оружие, карты) + 95 встроенных модов и настройка графики.
+                Живой каталог ru.gta5-mods.com (авто-установка .oiv, dlc.rpf + dlclist.xml, minimap.rpf, скриптов) + 98 встроенных модов.
               </p>
               <div class="hero-badges">
                 <span class="glass-pill pill-solid" id="hero-edition-badge">GTA V LEGACY</span>
@@ -164,7 +164,7 @@
                 </button>
                 <button class="glass-btn" data-nav-jump="mods">
                   <span class="btn-icon" data-icon="sparkles"></span>
-                  <span id="hero-mods-cta">Встроенные (95)</span>
+                  <span id="hero-mods-cta">Встроенные (98)</span>
                 </button>
               </div>
             </div>
@@ -176,7 +176,10 @@
               <span class="section-index">01</span>
               <h3>Ядро модов</h3>
             </div>
-            <button class="text-link" id="btn-install-starter-quick">Установить всё ядро (1 клик) →</button>
+            <div style="display:flex;gap:14px;align-items:center;">
+              <button class="glass-btn glass-btn-sm" id="btn-repair-all-mods">🔧 Починить все моды (1 клик)</button>
+              <button class="text-link" id="btn-install-starter-quick">Установить всё ядро →</button>
+            </div>
           </div>
           <div class="core-grid" id="core-health-grid"></div>
 
@@ -283,7 +286,7 @@
           <div class="mods-toolbar glass-panel">
             <div class="search-box glass-chip">
               <span class="search-icon" data-icon="search"></span>
-              <input id="mod-search" type="text" placeholder="Поиск из 95 модов: Флэш, Menyoo, МКПП, FSR, Торнадо, Спайди..." autocomplete="off" />
+              <input id="mod-search" type="text" placeholder="Поиск из 98 модов: RageOpenV, Флэш, Menyoo, МКПП, FSR, Торнадо..." autocomplete="off" />
             </div>
             <div class="mode-switch glass-chip" id="source-filter">
               <button class="mode-seg active" data-src="all">Все</button>
@@ -382,15 +385,16 @@
         <!-- VIEW 5: MANAGER & IMPORT -->
         <section id="view-manager" class="view">
           <div class="dropzone glass-panel interactive-glass" id="mod-dropzone">
-            <input type="file" id="mod-file-input" accept=".zip,.asi,.cs,.dll" hidden />
+            <input type="file" id="mod-file-input" accept=".zip,.rar,.7z,.oiv,.rpf,.asi,.cs,.dll" hidden />
             <div class="dropzone-icon" data-icon="upload"></div>
-            <h3>Перетащи сюда мод для установки (.zip / .asi / .cs / .dll)</h3>
+            <h3>Перетащи сюда любой мод (.zip / .rar / .7z / .oiv / .rpf / .asi / .cs / .dll)</h3>
             <p>
-              Умно распознаёт официальный архив <strong>ScriptHookV_*.zip</strong> (сам извлечёт <code>ScriptHookV.dll</code> и <code>dinput8.dll</code> в корень игры),
-              <code>.asi</code> трейнеры и <code>.cs</code> скрипты.
+              Сам ставит <strong>.oiv пакеты</strong>, <strong>Add-On dlc.rpf (+ авто dlclist.xml)</strong>, <strong>minimap.rpf</strong>,
+              <code>gameconfig.xml</code>, <strong>ScriptHookV_*.zip</strong>, <code>.asi</code> и <code>.cs/.dll</code> скрипты.
             </p>
             <div class="dropzone-actions">
               <button class="btn-primary-glass sheen-btn" id="btn-browse-mod">Выбрать файл</button>
+              <button class="glass-btn" id="btn-manager-repair-all">🔧 Починить все моды</button>
               <button class="glass-btn" id="btn-open-shv-site">Скачать ScriptHookV (dev-c.com)</button>
             </div>
           </div>

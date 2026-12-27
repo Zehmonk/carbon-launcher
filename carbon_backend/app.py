@@ -34,6 +34,7 @@ from .mod_installer import (
     install_mod,
     install_pack,
     read_shvdn_log,
+    repair_all_mods,
     set_safe_online_mode,
     toggle_mod,
     uninstall_mod,
@@ -242,6 +243,15 @@ def create_app() -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
+    @app.post("/api/mods/repair-all")
+    def api_repair_all_mods() -> Dict[str, Any]:
+        try:
+            res = repair_all_mods()
+            res["status"] = get_system_status()
+            return res
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     @app.post("/api/mods/import")
     async def api_import_mod(request: Request) -> Dict[str, Any]:
         raw_filename = request.headers.get("X-Filename", "")
@@ -251,8 +261,8 @@ def create_app() -> FastAPI:
         body = await request.body()
         if not body:
             raise HTTPException(status_code=400, detail="Файл пуст.")
-        if len(body) > 150 * 1024 * 1024:
-            raise HTTPException(status_code=413, detail="Файл слишком большой (макс. 150 МБ).")
+        if len(body) > 500 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Файл слишком большой (макс. 500 МБ).")
         try:
             res = import_local_mod(filename, body)
             res["status"] = get_system_status()

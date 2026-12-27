@@ -23,10 +23,12 @@ from .mod_installer import (
     _resolve_paths,
     _safe_join,
     _safe_rel_path,
+    ensure_core_dependencies,
     load_manifest,
     save_manifest,
 )
 from .mod_tutorials import build_gta5mods_tutorial
+from .rpf_engine import rpf_add_dlc, rpf_install_oiv, rpf_put_file
 from .settings_manager import add_commandline_flag
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -353,19 +355,89 @@ def _extract_archive_to_staging(archive_path: Path, stage_dir: Path) -> None:
     shutil.copy2(archive_path, stage_dir / archive_path.name)
 
 
-def deploy_staged_mod(stage_dir: Path, slug: str, gta_dir: Path) -> Tuple[List[str], List[str], str]:
+IGNORED_DIR_MARKERS = (
+    "backup",
+    "old ver",
+    "old_ver",
+    "old version",
+    "oldver",
+    "uninstall",
+    "optional",
+    "options",
+    "fivem",
+    "server",
+    "__macosx",
+    "source",
+    "src",
+    "hotfix",
+)
+
+KNOWN_RPF_TARGETS: Dict[str, Tuple[str, str]] = {
+    "minimap.rpf": ("x64e.rpf", r"levels\gta5\minimap.rpf"),
+    "gameconfig.xml": (r"update\update.rpf", r"common\data\gameconfig.xml"),
+    "visualsettings.dat": (r"update\update.rpf", r"common\data\visualsettings.dat"),
+    "handling.meta": (r"update\update.rpf", r"common\data\handling.meta"),
+}
+
+
+def _is_ignored_subpath(rel_parts: Tuple[str, ...]) -> bool:
+    for part in rel_parts[:-1]:
+        pl = part.lower().strip()
+        if any(marker in pl for marker in IGNORED_DIR_MARKERS):
+            return True
+    return False
+
+
+def deploy_staged_mod(
+    stage_dir: Path,
+    slug: str,
+    gta_dir: Path,
+    data_dir: Optional[Path] = None,
+    config_path: Optional[Path] = None,
+) -> Tuple[List[str], List[str], List[str], str, List[str], List[str]]:
     installed_files: List[str] = []
     dlc_items: List[str] = []
+    rpf_targets: List[str] = []
+    warnings: List[str] = []
+    needs_mods_loader = False
+    needs_shvdn = False
+    needs_asi = False
+
     all_files = [p for p in stage_dir.rglob("*") if p.is_file()]
     if not all_files:
         raise RuntimeError("Архив оказался пустым.")
 
-    # 1. Add-On Vehicle / Map dlc.rpf packages
-    dlc_rpfs = [p for p in all_files if p.name.lower() == "dlc.rpf"]
+    primary_files = [f for f in all_files if not _is_ignored_subpath(f.relative_to(stage_dir).parts)]
+    candidate_files = primary_files if primary_files else all_files
+
+    # 1. Native .oiv installer (OpenIV package format)
+    oiv_files = sorted(
+        [f for f in candidate_files if f.suffix.lower() == ".oiv"],
+        key=lambda p: (len(p.relative_to(stage_dir).parts), p.name.lower()),
+    )
+    oiv_applied = 0
+    for oiv in oiv_files:
+        try:
+            res = rpf_install_oiv(gta_dir, oiv, data_dir=data_dir)
+            oiv_applied += int(res.get("applied", 0))
+            for rp in res.get("touched_rpfs") or []:
+                rpf_targets.append(f"oiv:{rp}")
+            for dn in res.get("dlc_items") or []:
+                dlc_items.append(dn)
+            for w in res.get("warnings") or []:
+                warnings.append(str(w))
+            needs_mods_loader = True
+        except Exception as exc:
+            warnings.append(f"OIV {oiv.name}: {exc}")
+
+    # 2. Add-On Vehicle / Map dlc.rpf packages + AUTO dlclist.xml registration
+    dlc_rpfs = [f for f in candidate_files if f.name.lower() == "dlc.rpf"]
     for rpf in dlc_rpfs:
         parent_name = rpf.parent.name
         clean_dlc = re.sub(r"[^a-zA-Z0-9_-]", "", parent_name).lower()
-        if not clean_dlc or clean_dlc in ("addon", "add-on", "add_on", "fivem", "replace", "sp", "singleplayer", "dlcpacks", "x64"):
+        if not clean_dlc or clean_dlc in (
+            "addon", "add-on", "add_on", "fivem", "replace", "sp", "singleplayer", "dlcpacks", "x64", "stage",
+        ):
             clean_dlc = re.sub(r"[^a-z0-9_]", "", slug.lower())[:24] or "carbon_addon"
         rel = _safe_rel_path(f"mods/update/x64/dlcpacks/{clean_dlc}/dlc.rpf")
         dest = _safe_join(gta_dir, rel)
@@ -373,22 +445,53 @@ def deploy_staged_mod(stage_dir: Path, slug: str, gta_dir: Path) -> Tuple[List[s
         shutil.copy2(rpf, dest)
         installed_files.append(rel)
         dlc_items.append(clean_dlc)
+        needs_mods_loader = True
+        try:
+            rpf_add_dlc(gta_dir, clean_dlc, data_dir=data_dir)
+            rpf_targets.append(f"dlclist:{clean_dlc}")
+        except Exception as exc:
+            warnings.append(f"dlclist.xml ({clean_dlc}): {exc}")
 
-    # 2. Scripts / ASI / DLL plugins
-    for f in all_files:
+    # 3. Standalone known RPF / config targets (minimap.rpf, gameconfig.xml, etc.)
+    dlc_parents = {rpf.parent.resolve() for rpf in dlc_rpfs}
+    seen_targets: set[str] = set()
+    for f in candidate_files:
         fl = f.name.lower()
-        if fl == "dlc.rpf" or fl.endswith((".pdb", ".txt", ".md", ".jpg", ".png", ".jpeg", ".url", ".pdf")):
+        if fl not in KNOWN_RPF_TARGETS or fl in seen_targets:
+            continue
+        if f.parent.resolve() in dlc_parents:
+            continue
+        rpf_rel, internal_path = KNOWN_RPF_TARGETS[fl]
+        try:
+            rpf_put_file(gta_dir, rpf_rel, internal_path, f, data_dir=data_dir)
+            rpf_targets.append(f"{rpf_rel}:{internal_path}")
+            seen_targets.add(fl)
+            needs_mods_loader = True
+        except Exception as exc:
+            warnings.append(f"{fl} -> {rpf_rel}: {exc}")
+
+    # 4. Scripts / ASI / DLL / INI plugins
+    for f in candidate_files:
+        fl = f.name.lower()
+        if fl == "dlc.rpf" or fl in KNOWN_RPF_TARGETS or fl.endswith((
+            ".oiv", ".pdb", ".txt", ".md", ".jpg", ".png", ".jpeg", ".url", ".pdf", ".html",
+        )):
             continue
         rel: Optional[str] = None
         if fl.endswith(".asi"):
             rel = _safe_rel_path(f.name)
+            needs_asi = True
         elif fl.endswith(".cs"):
             rel = _safe_rel_path(f"scripts/{f.name}")
+            needs_shvdn = True
         elif fl in ROOT_DLL_NAMES:
             rel = _safe_rel_path(f.name)
         elif fl.endswith(".dll"):
             rel = _safe_rel_path(f"scripts/{f.name}")
-        elif fl.endswith(".ini") and any(x.suffix.lower() in (".asi", ".cs", ".dll") for x in f.parent.iterdir() if x.is_file()):
+            needs_shvdn = True
+        elif fl.endswith(".ini") and any(
+            x.suffix.lower() in (".asi", ".cs", ".dll") for x in f.parent.iterdir() if x.is_file()
+        ):
             has_asi = any(x.suffix.lower() == ".asi" for x in f.parent.iterdir() if x.is_file())
             rel = _safe_rel_path(f.name if has_asi else f"scripts/{f.name}")
 
@@ -398,8 +501,27 @@ def deploy_staged_mod(stage_dir: Path, slug: str, gta_dir: Path) -> Tuple[List[s
             shutil.copy2(f, dest)
             installed_files.append(rel)
 
-    # 3. Fallback for .oiv / Replace .ytf/.ytd packs
-    if not installed_files:
+    # 5. Auto-install missing core dependencies (RageOpenV, HeapAdjuster, PackfileLimitAdjuster, SHVDN3, ASI)
+    dep_needs: List[str] = []
+    if needs_mods_loader:
+        dep_needs.append("mods_folder")
+    if needs_shvdn:
+        dep_needs.extend(["asi", "shvdn", "scripthookv"])
+    elif needs_asi:
+        dep_needs.extend(["asi", "scripthookv"])
+
+    auto_installed: List[str] = []
+    if dep_needs:
+        auto_installed, dep_warnings = ensure_core_dependencies(
+            dep_needs,
+            gta_path=str(gta_dir),
+            data_dir=data_dir,
+            config_path=config_path,
+        )
+        warnings.extend(dep_warnings)
+
+    # 6. Honest fallback only when nothing could be deployed automatically
+    if not installed_files and not rpf_targets and not dlc_items:
         safe_slug = re.sub(r"[^a-zA-Z0-9._-]", "_", slug)[:48]
         for f in all_files:
             sub = f.relative_to(stage_dir).as_posix()
@@ -408,16 +530,33 @@ def deploy_staged_mod(stage_dir: Path, slug: str, gta_dir: Path) -> Tuple[List[s
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, dest)
             installed_files.append(rel)
-        mode_note = f"Файлы распакованы в _carbon_gta5mods/{safe_slug}/ (открой через OpenIV)."
-    elif dlc_items:
         mode_note = (
-            f"Add-On dlc.rpf скопирован в mods/update/x64/dlcpacks/{dlc_items[0]}/! "
-            f"Для спавна добавь <Item>dlcpacks:/{dlc_items[0]}/</Item> в dlclist.xml."
+            f"Файлы распакованы в _carbon_gta5mods/{safe_slug}/ "
+            "(сырые Replace-текстуры .ytf/.ytd требуют OpenIV)."
         )
     else:
-        mode_note = f"Установлено в GTA V ({len(installed_files)} файл.)!"
+        summary_bits: List[str] = []
+        if oiv_applied:
+            summary_bits.append(f".oiv применён ({oiv_applied} опер.)")
+        if dlc_items:
+            summary_bits.append(f"Add-On {', '.join(dict.fromkeys(dlc_items))} + dlclist.xml")
+        injected = [t for t in rpf_targets if not t.startswith(("oiv:", "dlclist:"))]
+        if injected:
+            summary_bits.append(f"RPF: {len(injected)}")
+        if installed_files:
+            summary_bits.append(f"{len(installed_files)} файл.")
+        if auto_installed:
+            summary_bits.append(f"авто-ядро: {', '.join(auto_installed)}")
+        mode_note = "Установлено полностью: " + ", ".join(summary_bits) + "!"
 
-    return list(dict.fromkeys(installed_files)), list(dict.fromkeys(dlc_items)), mode_note
+    return (
+        list(dict.fromkeys(installed_files)),
+        list(dict.fromkeys(dlc_items)),
+        list(dict.fromkeys(rpf_targets)),
+        mode_note,
+        list(dict.fromkeys(auto_installed)),
+        list(dict.fromkeys(warnings)),
+    )
 
 
 def install_gta5mod(
@@ -459,7 +598,20 @@ def install_gta5mod(
     with tempfile.TemporaryDirectory() as tmp:
         stage_dir = Path(tmp)
         _extract_archive_to_staging(archive_path, stage_dir)
-        installed_files, dlc_items, mode_note = deploy_staged_mod(stage_dir, clean_slug, gta_dir)
+        (
+            installed_files,
+            dlc_items,
+            rpf_targets,
+            mode_note,
+            auto_installed,
+            warnings,
+        ) = deploy_staged_mod(
+            stage_dir,
+            clean_slug,
+            gta_dir,
+            data_dir=data_dir,
+            config_path=config_path,
+        )
 
     cfg = load_config(config_path)
     if cfg.get("auto_nobattleye", True):
@@ -483,6 +635,7 @@ def install_gta5mod(
         "installed_at": datetime.now().strftime("%d.%m.%Y %H:%M"),
         "files": installed_files,
         "dlc_items": dlc_items,
+        "rpf_targets": rpf_targets,
     }
     save_manifest(manifest, data_dir)
 
@@ -492,5 +645,8 @@ def install_gta5mod(
         "name": display_name,
         "files": installed_files,
         "dlc_items": dlc_items,
+        "rpf_targets": rpf_targets,
+        "auto_installed": auto_installed,
+        "warnings": warnings,
         "message": f"«{display_name}» — {mode_note}",
     }

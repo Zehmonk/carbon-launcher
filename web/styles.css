@@ -430,7 +430,8 @@ html[data-theme="light"] .btn-danger-glass { color: #b91c1c; }
 }
 .section-head h3 { font-size: 16px; font-weight: 750; letter-spacing: -0.015em; color: var(--text-main); }
 
-.core-grid, .stats-grid, .presets-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.core-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.stats-grid, .presets-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .core-card { padding: 17px; display: flex; flex-direction: column; gap: 10px; }
 .core-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .core-title { font-size: 14px; font-weight: 750; color: var(--text-main); }
