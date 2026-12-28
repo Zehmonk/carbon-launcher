@@ -36,7 +36,9 @@ CORE_ONLINE_RISKY_FILES = [
     "HeapAdjuster.ini",
     "PackfileLimitAdjuster.asi",
     "PackfileLimitAdjuster.ini",
+    "ScriptHookVDotNet-Loader.asi",
     "ScriptHookVDotNet.asi",
+    "ScriptHookVDotNet.dll",
     "ScriptHookVDotNet2.dll",
     "ScriptHookVDotNet3.dll",
     "ScriptHookVDotNet.ini",
@@ -238,6 +240,7 @@ def _extract_with_rules(zf: zipfile.ZipFile, rules: List[Dict[str, str]], gta_di
 ROOT_DLL_NAMES = {
     "scripthookv.dll",
     "dinput8.dll",
+    "scripthookvdotnet.dll",
     "scripthookvdotnet2.dll",
     "scripthookvdotnet3.dll",
     "dsound.dll",
@@ -331,7 +334,10 @@ def get_catalog_view(data_dir: Optional[Path] = None, gta_path: Optional[str] = 
                 external_present = True
             elif m_id == "packfile_limit_adjuster" and (gta_dir / "PackfileLimitAdjuster.asi").is_file():
                 external_present = True
-            elif m_id == "shvdn3_nightly" and (gta_dir / "ScriptHookVDotNet.asi").is_file():
+            elif m_id == "shvdn3_nightly" and (
+                (gta_dir / "ScriptHookVDotNet-Loader.asi").is_file()
+                or (gta_dir / "ScriptHookVDotNet.asi").is_file()
+            ):
                 external_present = True
             elif m_id == "menyoo_2" and (gta_dir / "Menyoo.asi").is_file():
                 external_present = True
@@ -440,7 +446,10 @@ def ensure_core_dependencies(
     if "shvdn" in need_set:
         _try_install(
             "shvdn3_nightly",
-            lambda: (gta_dir / "ScriptHookVDotNet.asi").is_file() and (gta_dir / "ScriptHookVDotNet3.dll").is_file(),
+            lambda: (
+                (gta_dir / "ScriptHookVDotNet-Loader.asi").is_file()
+                or (gta_dir / "ScriptHookVDotNet.asi").is_file()
+            ) and (gta_dir / "ScriptHookVDotNet3.dll").is_file(),
         )
 
     if ("scripthookv" in need_set or "shvdn" in need_set) and not (gta_dir / "ScriptHookV.dll").is_file():
@@ -1067,6 +1076,12 @@ def repair_all_mods(
             slug = entry.get("slug") or ""
             if not slug:
                 continue
+            name_low = (entry.get("name") or "").lower()
+            if any(mark in name_low or mark in slug.lower() for mark in ("outdated", "устарел", "broken")):
+                warnings.append(
+                    f"Пропущен устаревший мод «{entry.get('name', mod_id)}» (OUTDATED — может вызвать чёрный экран в новой GTA V)."
+                )
+                continue
             files = entry.get("files") or []
             needs_repair = (
                 any(f.startswith("_carbon_gta5mods/") for f in files)
@@ -1124,6 +1139,71 @@ def repair_all_mods(
         "repaired_mods": repaired_mods,
         "warnings": warnings,
         "message": f"Ремонт завершён — {summary}",
+    }
+
+
+def reset_mods_folder(
+    gta_path: Optional[str] = None,
+    data_dir: Optional[Path] = None,
+    config_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Rebuild a clean mods/update/update.rpf from vanilla while keeping healthy user dlcpacks."""
+    resolved_gta = gta_path or detect_gta_path(config_path)
+    if not resolved_gta:
+        raise FileNotFoundError("Папка GTA V не найдена.")
+    gta_dir = Path(resolved_gta)
+    mods_dir = gta_dir / "mods"
+    if not mods_dir.is_dir():
+        return {"ok": True, "removed": [], "re_registered": [], "message": "Папка mods/ уже чиста."}
+
+    removed: List[str] = []
+    warnings: List[str] = []
+
+    for rel in ("update/update.rpf", "common.rpf", "x64a.rpf"):
+        p = mods_dir / rel
+        if p.is_file():
+            p.unlink()
+            removed.append(f"mods/{rel}")
+    for rel_dir in ("x64", "update/x64/dlcpacks/mpheist4", "update/x64/dlcpacks/wov", "update/x64/dlcpacks/wov_expansion"):
+        d = mods_dir / rel_dir
+        if d.is_dir():
+            shutil.rmtree(d, ignore_errors=True)
+            removed.append(f"mods/{rel_dir}")
+
+    # Clean outdated manifest entries
+    manifest = load_manifest(data_dir)
+    for mid in list(manifest.keys()):
+        entry = manifest.get(mid)
+        if not isinstance(entry, dict):
+            continue
+        nl = (entry.get("name") or "").lower()
+        sl = (entry.get("slug") or "").lower()
+        if any(mark in nl or mark in sl for mark in ("outdated", "устарел", "world-of-variety")):
+            manifest.pop(mid, None)
+    save_manifest(manifest, data_dir)
+
+    # Re-register remaining healthy user dlcpacks
+    re_registered: List[str] = []
+    dlcpacks_dir = mods_dir / "update" / "x64" / "dlcpacks"
+    if dlcpacks_dir.is_dir():
+        for child in sorted(dlcpacks_dir.iterdir()):
+            if child.is_dir() and (child / "dlc.rpf").is_file():
+                try:
+                    rpf_add_dlc(gta_dir, child.name, data_dir=data_dir)
+                    re_registered.append(child.name)
+                except Exception as exc:
+                    warnings.append(f"dlclist.xml ({child.name}): {exc}")
+
+    return {
+        "ok": True,
+        "removed": removed,
+        "re_registered": re_registered,
+        "warnings": warnings,
+        "message": (
+            f"Папка mods/ очищена! Восстановлен свежий update.rpf"
+            + (f", оставлены моды: {', '.join(re_registered)}" if re_registered else "")
+            + "."
+        ),
     }
 
 

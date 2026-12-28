@@ -549,6 +549,52 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
         self.assertGreaterEqual(oiv_res["applied"], 2)
         self.assertIn("oivtest", rpf_list_dlc(self.mock_gta, data_dir=self.data_dir))
 
+    def test_shvdn37_loader_and_outdated_guard(self) -> None:
+        from carbon_backend.gta_detector import get_core_status
+        from carbon_backend.gta5mods_client import parse_listing_html
+        from carbon_backend.mod_installer import _extract_with_rules, repair_all_mods, save_manifest
+
+        # 1. SHVDN 3.7 nightly renamed ScriptHookVDotNet.asi -> ScriptHookVDotNet-Loader.asi
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("ScriptHookVDotNet-Loader.asi", b"LOADER")
+            zf.writestr("ScriptHookVDotNet.dll", b"CORE")
+            zf.writestr("ScriptHookVDotNet3.dll", b"V3")
+        buf.seek(0)
+        with zipfile.ZipFile(buf, "r") as zf:
+            extracted = _extract_with_rules(zf, MOD_BY_ID["shvdn3_nightly"]["extract_rules"], self.mock_gta)
+        self.assertIn("ScriptHookVDotNet-Loader.asi", extracted)
+        self.assertIn("ScriptHookVDotNet.dll", extracted)
+        self.assertTrue(get_core_status(self.mock_gta)["shvdn"])
+
+        # 2. Parser marks OUTDATED mods
+        html = """
+        <div class="file-list-obj">
+          <a class="preview" href="/ru/misc/world-of-variety"><img src="https://img.gta5-mods.com/x.jpg" /></a>
+          <div class="details"><div class="top"><div class="name"><a href="/ru/misc/world-of-variety">World of Variety (CURRENTLY OUTDATED)</a></div></div></div>
+        </div>
+        """
+        items = parse_listing_html(html)
+        self.assertTrue(items[0]["outdated"])
+
+        # 3. repair_all_mods skips OUTDATED entries with warning
+        save_manifest({
+            "g5m_wov": {
+                "id": "g5m_wov",
+                "name": "World of Variety (CURRENTLY OUTDATED)",
+                "source_type": "gta5mods",
+                "slug": "world-of-variety",
+                "files": ["_carbon_gta5mods/world-of-variety/wov.oiv"],
+            }
+        }, self.data_dir)
+        g5m_cache = self.data_dir / "cache" / "gta5mods"
+        g5m_cache.mkdir(parents=True, exist_ok=True)
+        (g5m_cache / "world-of-variety_test.zip").write_bytes(b"MOCK")
+        with patch("carbon_backend.mod_installer.ensure_core_dependencies", return_value=([], [])):
+            rep = repair_all_mods(str(self.mock_gta), self.data_dir, self.config_path)
+        self.assertEqual(rep["repaired_mods"], [])
+        self.assertTrue(any("OUTDATED" in w for w in rep["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

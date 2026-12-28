@@ -143,7 +143,9 @@ MOD_CATALOG: List[Dict[str, Any]] = [
         "Свежий движок C#/.NET скриптов — запускает все 65 встроенных модов Carbon.",
         ["Совместим с актуальной GTA V Legacy", "Компилирует .cs скрипты в scripts/ на лету", "Insert — перезагрузка скриптов"],
         extract_rules=[
+            {"match_file": "ScriptHookVDotNet-Loader.asi", "dest": "ScriptHookVDotNet-Loader.asi"},
             {"match_file": "ScriptHookVDotNet.asi", "dest": "ScriptHookVDotNet.asi"},
+            {"match_file": "ScriptHookVDotNet.dll", "dest": "ScriptHookVDotNet.dll"},
             {"match_file": "ScriptHookVDotNet2.dll", "dest": "ScriptHookVDotNet2.dll"},
             {"match_file": "ScriptHookVDotNet3.dll", "dest": "ScriptHookVDotNet3.dll"},
             {"match_file": "ScriptHookVDotNet.ini", "dest": "ScriptHookVDotNet.ini"},

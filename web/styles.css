@@ -531,6 +531,7 @@ html[data-theme="light"] .btn-danger-glass { color: #b91c1c; }
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .cover-tag-active { background: rgba(22, 163, 74, 0.78); color: #f0fdf4; border-color: rgba(134, 239, 172, 0.4); }
+.cover-tag-warn { background: rgba(220, 38, 38, 0.85); color: #fef2f2; border-color: rgba(252, 165, 165, 0.55); }
 
 .hotkey-badge {
   font-family: var(--font-mono);

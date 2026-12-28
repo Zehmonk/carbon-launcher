@@ -1015,14 +1015,18 @@ async function refreshShvdnLog() {
 
 function buildG5mCardHtml(item) {
   const busy = state.busyMods.has(item.id);
-  const badge = item.installed ? 'УСТАНОВЛЕН' : ((item.tags || []).find((t) => /add-?on|replace|oiv|featured/i.test(t)) || (item.tags || [])[0] || item.category);
+  const badge = item.installed
+    ? 'УСТАНОВЛЕН'
+    : (item.outdated
+      ? 'УСТАРЕЛ'
+      : ((item.tags || []).find((t) => /add-?on|replace|oiv|featured/i.test(t)) || (item.tags || [])[0] || item.category));
   const encodedTitle = escapeHtml(item.title);
   return `
     <article class="mod-card glass-card">
       <div class="mod-cover-wrap" data-g5m-detail="${escapeHtml(item.slug)}" data-g5m-cat="${escapeHtml(item.category)}">
         <img src="${escapeHtml(item.image)}" alt="${encodedTitle}" loading="lazy" referrerpolicy="no-referrer" class="mod-cover-img" />
         <div class="mod-cover-overlay">
-          <span class="cover-tag ${item.installed ? 'cover-tag-active' : ''}">${escapeHtml(badge)}</span>
+          <span class="cover-tag ${item.installed ? 'cover-tag-active' : (item.outdated ? 'cover-tag-warn' : '')}">${escapeHtml(badge)}</span>
           <span class="hotkey-badge">v${escapeHtml(item.version || '1.0')}</span>
         </div>
       </div>
@@ -1121,6 +1125,10 @@ async function loadDashboardCars() {
 }
 
 async function installG5mItem(category, slug, title, image, btnEl) {
+  if (/outdated|устарел|deprecated|broken/i.test(`${title || ''} ${slug || ''}`)) {
+    const ok = window.confirm(`Внимание!\n\nМод «${title || slug}» помечен как OUTDATED (устаревший).\nСтарые .oiv и метаданные могут вызвать чёрный экран или вылет в новой GTA V!\n\nТочно установить?`);
+    if (!ok) return;
+  }
   const idKey = `g5m_${slug.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`;
   state.busyMods.add(idKey);
   if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Установка...'; btnEl.classList.add('loading'); }
@@ -1202,6 +1210,24 @@ async function openG5mDrawer(category, slug) {
 
 // ─── Wire Events & Boot ─────────────────────────────────────────────────────
 
+async function runResetModsFolder(btnEl) {
+  const ok = window.confirm('Сбросить папку mods/ (пересоздать чистый update.rpf и убрать устаревшие .oiv/аудио)?\n\nЗдоровые Add-On моды (например, цветная карта) останутся и переподключатся автоматически.');
+  if (!ok) return;
+  const prev = btnEl ? btnEl.textContent : '';
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Сброс...'; }
+  toast('Пересоздаём чистый mods/update/update.rpf...', 'info');
+  try {
+    const res = await api('/api/mods/reset-mods', { method: 'POST' });
+    toast(res.message || 'mods/ очищена!', 'ok');
+    if (res.warnings && res.warnings.length) toast(res.warnings[0], 'err');
+    await loadAllData();
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = prev; }
+  }
+}
+
 function wireEvents() {
   document.querySelectorAll('.nav-item').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
   document.querySelectorAll('[data-nav-jump]').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.navJump)));
@@ -1241,6 +1267,8 @@ function wireEvents() {
   if (rBtn1) rBtn1.addEventListener('click', () => runRepairAllMods(rBtn1));
   const rBtn2 = document.getElementById('btn-manager-repair-all');
   if (rBtn2) rBtn2.addEventListener('click', () => runRepairAllMods(rBtn2));
+  const resetBtn = document.getElementById('btn-reset-mods');
+  if (resetBtn) resetBtn.addEventListener('click', () => runResetModsFolder(resetBtn));
 
   document.getElementById('mod-search').addEventListener('input', (e) => {
     state.searchQuery = e.target.value;

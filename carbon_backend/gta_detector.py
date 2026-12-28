@@ -279,7 +279,10 @@ def get_core_status(gta_dir: Optional[Path]) -> Dict[str, bool]:
         "asi_loader": (gta_dir / "dinput8.dll").is_file(),
         "mods_loader": (gta_dir / "RageOpenV.asi").is_file() or (gta_dir / "OpenIV.asi").is_file(),
         "crash_fixes": (gta_dir / "HeapAdjuster.asi").is_file() and (gta_dir / "PackfileLimitAdjuster.asi").is_file(),
-        "shvdn": (gta_dir / "ScriptHookVDotNet.asi").is_file() and (gta_dir / "ScriptHookVDotNet3.dll").is_file(),
+        "shvdn": (
+            (gta_dir / "ScriptHookVDotNet-Loader.asi").is_file()
+            or (gta_dir / "ScriptHookVDotNet.asi").is_file()
+        ) and (gta_dir / "ScriptHookVDotNet3.dll").is_file(),
         "scripts_dir": (gta_dir / "scripts").is_dir(),
         "nobattleye": _has_commandline_flag(gta_dir, "-nobattleye"),
         "menyoo": (gta_dir / "Menyoo.asi").is_file(),

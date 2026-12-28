@@ -141,6 +141,7 @@ def parse_listing_html(html: str, installed_ids: Optional[set[str]] = None) -> L
                 likes = txt
 
         mod_id = f"g5m_{re.sub(r'[^a-z0-9]+', '_', slug.lower()).strip('_')}"
+        outdated = bool(re.search(r"outdated|устарел|deprecated|broken|не работает", title, re.IGNORECASE))
         items.append({
             "id": mod_id,
             "slug": slug,
@@ -155,6 +156,7 @@ def parse_listing_html(html: str, installed_ids: Optional[set[str]] = None) -> L
             "likes": likes,
             "page_url": f"https://ru.gta5-mods.com/{cat}/{slug}",
             "installed": mod_id in installed_ids,
+            "outdated": outdated,
         })
 
     return items
@@ -622,6 +624,11 @@ def install_gta5mod(
 
     manifest = load_manifest(data_dir)
     display_name = title.strip() or clean_slug
+    if re.search(r"outdated|устарел|deprecated|broken|не работает", f"{display_name} {clean_slug}", re.IGNORECASE):
+        warnings.insert(
+            0,
+            f"Внимание: «{display_name}» помечен как OUTDATED — старые .oiv/метаданные могут вызвать чёрный экран в новой GTA V! Если не запустится, нажми «Сбросить mods/» в Менеджере.",
+        )
     manifest[mod_id] = {
         "id": mod_id,
         "name": display_name,

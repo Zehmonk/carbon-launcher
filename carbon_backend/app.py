@@ -35,6 +35,7 @@ from .mod_installer import (
     install_pack,
     read_shvdn_log,
     repair_all_mods,
+    reset_mods_folder,
     set_safe_online_mode,
     toggle_mod,
     uninstall_mod,
@@ -247,6 +248,15 @@ def create_app() -> FastAPI:
     def api_repair_all_mods() -> Dict[str, Any]:
         try:
             res = repair_all_mods()
+            res["status"] = get_system_status()
+            return res
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/mods/reset-mods")
+    def api_reset_mods() -> Dict[str, Any]:
+        try:
+            res = reset_mods_folder()
             res["status"] = get_system_status()
             return res
         except Exception as exc:
