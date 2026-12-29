@@ -7,13 +7,13 @@
 **Лаунчер для GTA V Legacy с живым каталогом `ru.gta5-mods.com` (80 000+ модов и машин)**  
 **Туториалы по управлению для каждого мода** · **95 уникальных реальных скриншотов** · **20 000+ реальных авто** · **8 сборок в 1 клик** · Настройка `settings.xml` · Безопасный `Моды | Online`
 
-[![Release v2.2.1](https://img.shields.io/badge/Release-v2.2.1-e5eaf2?style=for-the-badge&logo=github&logoColor=10141c)](https://github.com/Zehmonk/carbon-launcher/releases/tag/v2.2.1)
+[![Release v2.2.2](https://img.shields.io/badge/Release-v2.2.2-e5eaf2?style=for-the-badge&logo=github&logoColor=10141c)](https://github.com/Zehmonk/carbon-launcher/releases/tag/v2.2.2)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-151922?style=for-the-badge)](https://github.com/Zehmonk/carbon-launcher/releases/latest)
 [![GTA5-Mods](https://img.shields.io/badge/GTA5--Mods.ru-80%2C000%2B%20Live-1e2432?style=for-the-badge)](#каталог-ru-gta5-mods-com)
 
 ---
 
-<img src="assets/preview.png" width="920" alt="Carbon Launcher v2.2.1 — Universal RPF7 & OIV Installer" />
+<img src="assets/preview.png" width="920" alt="Carbon Launcher v2.2.2 — Universal RPF7 & OIV Installer" />
 
 </div>
 
@@ -21,7 +21,7 @@
 
 ## Скачать
 
-Перейдите в раздел **[Releases → v2.2.1](https://github.com/Zehmonk/carbon-launcher/releases/tag/v2.2.1)**:
+Перейдите в раздел **[Releases → v2.2.2](https://github.com/Zehmonk/carbon-launcher/releases/tag/v2.2.2)**:
 
 | Файл | Описание |
 | :--- | :--- |
@@ -29,6 +29,9 @@
 | **`CarbonLauncher.exe`** | Портативная standalone-версия — работает сразу без установки и без Python |
 
 ---
+
+## Что нового в v2.2.2
+- **Авто-фикс цветных/спутниковых карт (`apply-map-dlc`)**: если у скачанного мода карты сломан `content.xml` (как у *4K Satellite View Map*), Carbon извлекает все тайлы `minimap_*.ytd` (с сохранением `RSC7`-заголовков) и `mapzoomdata.meta` и вшивает их напрямую в `mods\update\update.rpf\x64\data\cdimages\scaleform_generic.rpf`!
 
 ## Что нового в v2.2.1
 - Исправлена распаковка **ScriptHookVDotNet 3.7 Nightly** (`ScriptHookVDotNet-Loader.asi` + `ScriptHookVDotNet.dll`).

@@ -103,6 +103,9 @@ namespace CarbonRpfTool
                 case "put-file":
                     if (args.Length < 5) throw new ArgumentException("Usage: put-file <gtaDir> <rpfRelPath> <internalPath> <sourceFile>");
                     return CmdPutFile(args[1], args[2], args[3], args[4]);
+                case "apply-map-dlc":
+                    if (args.Length < 3) throw new ArgumentException("Usage: apply-map-dlc <gtaDir> <dlcRpfPath>");
+                    return CmdApplyMapDlc(args[1], args[2]);
                 case "install-oiv":
                     if (args.Length < 3) throw new ArgumentException("Usage: install-oiv <gtaDir> <oivPath>");
                     return CmdInstallOiv(args[1], args[2]);
@@ -519,6 +522,108 @@ namespace CarbonRpfTool
                 rpf = StripModsPrefix(rpfRelPath),
                 internal_path = internalPath.Replace("/", "\\").TrimStart('\\'),
                 bytes = data.Length
+            });
+            return 0;
+        }
+
+        private static void CollectMapEntries(
+            RpfFile rpf,
+            Dictionary<string, byte[]> ytds,
+            Dictionary<string, byte[]> metas)
+        {
+            if (rpf.AllEntries != null)
+            {
+                foreach (var e in rpf.AllEntries)
+                {
+                    var fe = e as RpfFileEntry;
+                    if (fe == null || string.IsNullOrEmpty(fe.Name)) continue;
+                    string nl = fe.Name.ToLowerInvariant();
+                    if (nl.StartsWith("minimap_") && nl.EndsWith(".ytd"))
+                    {
+                        if (!ytds.ContainsKey(fe.Name))
+                        {
+                            byte[] raw = fe.File.ExtractFile(fe);
+                            var re = fe as RpfResourceFileEntry;
+                            if (re != null)
+                                ytds[fe.Name] = ResourceBuilder.AddResourceHeader(re, raw);
+                            else
+                                ytds[fe.Name] = raw;
+                        }
+                    }
+                    else if (nl == "mapzoomdata.meta")
+                    {
+                        if (!metas.ContainsKey("mapzoomdata.meta"))
+                        {
+                            metas["mapzoomdata.meta"] = fe.File.ExtractFile(fe);
+                        }
+                    }
+                }
+            }
+            if (rpf.Children != null)
+            {
+                foreach (var c in rpf.Children)
+                {
+                    CollectMapEntries(c, ytds, metas);
+                }
+            }
+        }
+
+        private static int CmdApplyMapDlc(string gtaDir, string dlcRpfPath)
+        {
+            if (!File.Exists(dlcRpfPath))
+                throw new FileNotFoundException("DLC RPF not found: " + dlcRpfPath);
+
+            EnsureKeysLoaded(gtaDir);
+            var ytds = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            var metas = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+
+            var dlc = new RpfFile(dlcRpfPath, Path.GetFileName(dlcRpfPath));
+            dlc.ScanStructure(null, _ => { });
+            CollectMapEntries(dlc, ytds, metas);
+
+            if (ytds.Count == 0)
+            {
+                WriteOk(new
+                {
+                    ok = true,
+                    is_map_dlc = false,
+                    injected_ytds = new string[0],
+                    injected_meta = new string[0]
+                });
+                return 0;
+            }
+
+            var injectedYtds = new List<string>();
+            var injectedMeta = new List<string>();
+
+            WithIoRetry(() =>
+            {
+                var updRpf = OpenRpfForWrite(gtaDir, "update\\update.rpf", false);
+                var sfRpf = OpenNestedRpf(updRpf, "x64\\data\\cdimages\\scaleform_generic.rpf", false);
+                if (sfRpf == null)
+                    throw new FileNotFoundException("Nested scaleform_generic.rpf not found inside mods\\update\\update.rpf.");
+
+                foreach (var kv in ytds)
+                {
+                    RpfFile.CreateFile(sfRpf.Root, kv.Key, kv.Value, overwrite: true);
+                    injectedYtds.Add(kv.Key);
+                }
+
+                if (metas.ContainsKey("mapzoomdata.meta"))
+                {
+                    var uiDir = EnsureDirectory(updRpf.Root, "common\\data\\ui");
+                    RpfFile.CreateFile(uiDir, "mapzoomdata.meta", metas["mapzoomdata.meta"], overwrite: true);
+                    injectedMeta.Add("common\\data\\ui\\mapzoomdata.meta");
+                }
+                return true;
+            });
+
+            WriteOk(new
+            {
+                ok = true,
+                is_map_dlc = true,
+                injected_ytds = injectedYtds,
+                injected_meta = injectedMeta
             });
             return 0;
         }

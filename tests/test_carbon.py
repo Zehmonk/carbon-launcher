@@ -595,6 +595,30 @@ class TestSandboxedSettingsAndInstaller(unittest.TestCase):
         self.assertEqual(rep["repaired_mods"], [])
         self.assertTrue(any("OUTDATED" in w for w in rep["warnings"]))
 
+    def test_apply_map_dlc_detection_and_injection(self) -> None:
+        from carbon_backend.rpf_engine import rpf_apply_map_dlc, rpf_create_test_rpf
+
+        (self.mock_gta / "GTA5.exe").unlink(missing_ok=True)
+        normal_dlc = self.root / "normal_dlc.rpf"
+        rpf_create_test_rpf(normal_dlc, data_dir=self.data_dir)
+        res_normal = rpf_apply_map_dlc(self.mock_gta, normal_dlc, data_dir=self.data_dir)
+        self.assertTrue(res_normal["ok"])
+        self.assertFalse(res_normal["is_map_dlc"])
+
+        # Build mock update.rpf with nested scaleform_generic.rpf and a mock map dlc.rpf with minimap_0_0.ytd
+        # via deploy_staged_mod mock check (real binary YTD injection verified on live roundtrip).
+        from carbon_backend.gta5mods_client import deploy_staged_mod
+        stage_map = self.root / "stage_satmap"
+        (stage_map / "MAP").mkdir(parents=True)
+        (stage_map / "MAP" / "dlc.rpf").write_bytes(b"MOCK_DLC")
+        with patch("carbon_backend.gta5mods_client.rpf_apply_map_dlc", return_value={"ok": True, "is_map_dlc": True, "injected_ytds": ["minimap_0_0.ytd"], "injected_meta": ["common\\data\\ui\\mapzoomdata.meta"]}) as mock_map, \
+             patch("carbon_backend.gta5mods_client.rpf_add_dlc") as mock_add_dlc, \
+             patch("carbon_backend.gta5mods_client.ensure_core_dependencies", return_value=([], [])):
+            files, dlcs, rpf_targets, _, _, _ = deploy_staged_mod(stage_map, "satalite-view-map", self.mock_gta, data_dir=self.data_dir)
+            mock_map.assert_called_once()
+            mock_add_dlc.assert_not_called()
+        self.assertIn("scaleform_map:1_ytd", rpf_targets)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

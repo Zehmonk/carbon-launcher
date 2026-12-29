@@ -28,7 +28,7 @@ from .mod_installer import (
     save_manifest,
 )
 from .mod_tutorials import build_gta5mods_tutorial
-from .rpf_engine import rpf_add_dlc, rpf_install_oiv, rpf_put_file
+from .rpf_engine import rpf_add_dlc, rpf_apply_map_dlc, rpf_install_oiv, rpf_put_file
 from .settings_manager import add_commandline_flag
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -432,9 +432,21 @@ def deploy_staged_mod(
         except Exception as exc:
             warnings.append(f"OIV {oiv.name}: {exc}")
 
-    # 2. Add-On Vehicle / Map dlc.rpf packages + AUTO dlclist.xml registration
+    # 2. Add-On Vehicle / Map dlc.rpf packages + AUTO scaleform map injection or dlclist.xml registration
     dlc_rpfs = [f for f in candidate_files if f.name.lower() == "dlc.rpf"]
     for rpf in dlc_rpfs:
+        # Detect satellite/colored map DLCs whose content.xml may be broken on newer GTA V
+        # and inject minimap_*.ytd tiles directly into mods/update/update.rpf -> scaleform_generic.rpf
+        try:
+            map_res = rpf_apply_map_dlc(gta_dir, rpf, data_dir=data_dir)
+            if map_res.get("is_map_dlc"):
+                ytd_count = len(map_res.get("injected_ytds") or [])
+                rpf_targets.append(f"scaleform_map:{ytd_count}_ytd")
+                needs_mods_loader = True
+                continue
+        except Exception:
+            pass
+
         parent_name = rpf.parent.name
         clean_dlc = re.sub(r"[^a-zA-Z0-9_-]", "", parent_name).lower()
         if not clean_dlc or clean_dlc in (

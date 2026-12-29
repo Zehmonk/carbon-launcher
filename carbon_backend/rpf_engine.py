@@ -146,6 +146,17 @@ def rpf_put_file(
     )
 
 
+def rpf_apply_map_dlc(
+    gta_dir: Path | str,
+    dlc_rpf_path: Path | str,
+    data_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    return run_rpf_tool(
+        ["apply-map-dlc", str(gta_dir), str(dlc_rpf_path)],
+        data_dir=data_dir,
+    )
+
+
 def rpf_install_oiv(
     gta_dir: Path | str,
     oiv_path: Path | str,
